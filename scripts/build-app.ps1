@@ -94,7 +94,7 @@ Invoke-Step 'Building the app' $android $gradle @('assembleDebug', '--console=pl
 $apk = Join-Path $android 'app/build/outputs/apk/debug/app-debug.apk'
 if (-not (Test-Path $apk)) { Stop-Build "Gradle reported success, but there is no app at $apk" }
 
-if ($PhoneTests) { Invoke-Step 'Testing on the phone' $android $gradle @('connectedDebugAndroidTest', '--console=plain') }
+if ($PhoneTests) { Invoke-Step 'Testing on the phone' $android $gradle @(':app:connectedDebugAndroidTest', '--console=plain') }
 if ($Install) { Invoke-Step 'Installing on the phone' $android $adb @('install', '-r', $apk) }
 if ($Release) {
     Invoke-Step 'Building the bundle for Google Play' $android $gradle @('lintRelease', 'bundleRelease', '--console=plain')

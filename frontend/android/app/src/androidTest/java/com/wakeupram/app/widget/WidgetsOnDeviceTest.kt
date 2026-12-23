@@ -21,7 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Runs on a phone or emulator: ./gradlew connectedDebugAndroidTest
+/** Runs on a phone or emulator: ./gradlew :app:connectedDebugAndroidTest
  * Inflates every widget the way a launcher does, which is where an
  * unsupported view or a bad resource would show "Can't load widget". */
 @RunWith(AndroidJUnit4::class)

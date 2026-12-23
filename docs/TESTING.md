@@ -37,5 +37,5 @@ E2E_DATABASE_URL=postgresql+psycopg2://USER:PASS@localhost/throwaway2 npm run te
 
 cd frontend && npm run voice:models && npm run android:sync && cd android
 ./gradlew testDebugUnitTest lintDebug
-./gradlew connectedDebugAndroidTest     # phone or emulator attached
+./gradlew :app:connectedDebugAndroidTest   # phone or emulator attached; only the app has such tests
 ```
