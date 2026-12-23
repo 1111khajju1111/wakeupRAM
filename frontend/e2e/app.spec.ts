@@ -358,7 +358,10 @@ test("voice commands: understood, confirmed, carried out and logged without the 
 
   await page.getByRole("link", { name: "Voice settings" }).click();
   await expect(page.getByText("New expense · cancelled")).toBeVisible();
-  expect(JSON.stringify(await api(page, "/voice/commands"))).not.toMatch(/food|250|DSA|Instagram/);
+  // Everything but the row's own id and time, which are random and can contain "250".
+  const logged = (await api<Record<string, unknown>[]>(page, "/voice/commands")).map(({ id: _id, created_at: _at, ...rest }) => rest);
+  expect(logged.length).toBeGreaterThan(0);
+  expect(JSON.stringify(logged)).not.toMatch(/food|250|DSA|Instagram|Ravi/);
   await page.getByLabel("Keep a history").click();
   await expect(page.getByText("New expense · cancelled")).toBeHidden();
   await expect.poll(() => api<unknown[]>(page, "/voice/commands")).toEqual([]);

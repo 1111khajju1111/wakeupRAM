@@ -165,7 +165,7 @@
             android:name=".widget.CountdownWidgetConfigureActivity"
             android:exported="true"
             android:label="@string/widget_configure_title"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight">
+            android:theme="@style/WidgetConfigureTheme">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
