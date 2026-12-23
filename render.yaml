@@ -16,8 +16,8 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    plan: starter
-    region: oregon
+    plan: free
+    region: singapore
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
