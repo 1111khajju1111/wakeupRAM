@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_channel_listening">హ్యాండ్స్-ఫ్రీ వినడం</string>
+    <string name="voice_channel_wake">“హే రామ్” వినిపించింది</string>
+    <string name="voice_listening_title">“హే రామ్” కోసం వింటున్నాను</string>
+    <string name="voice_listening_text">మైక్రోఫోన్ ఆన్‌లో ఉంది. ఆపడానికి “ఆపు” నొక్కండి.</string>
+    <string name="voice_stop">ఆపు</string>
+    <string name="voice_wake_title">రామ్ విన్నాడు</string>
+    <string name="voice_wake_text">కొనసాగించడానికి నొక్కండి.</string>
+    <string name="voice_wake_locked">కొనసాగించడానికి ఫోన్ అన్‌లాక్ చేయండి.</string>
+    <string name="voice_resume_title">“హే రామ్” ఆగి ఉంది</string>
+    <string name="voice_resume_text">మళ్ళీ వినడం మొదలుపెట్టడానికి నొక్కండి.</string>
+    <string name="voice_unlock_title">ఇది మీరేనని నిర్ధారించండి</string>
+</resources>

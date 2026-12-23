@@ -1,9 +1,9 @@
-from datetime import date
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
+from app.core.timeutils import local_today
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.habit import HabitWithStreak
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/today", tags=["today"])
 def get_today(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> TodayView:
-    today = date.today()
+    today = local_today(db, current_user.id)
 
     todays_tasks = task_service.list_tasks(db, current_user.id, due_date=today)
     mission = next((t for t in todays_tasks if t.is_daily_mission), None)

@@ -42,17 +42,17 @@ services:
       - "8000:8000"
     environment:
       ENVIRONMENT: development
-      DEBUG: "true"
       DATABASE_URL: postgresql+psycopg2://wakeupram:wakeupram_dev_only@db:5432/wakeupram
       DATABASE_SSL_MODE: disable
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-me}
-      CORS_ALLOWED_ORIGINS: http://localhost:5173,capacitor://localhost
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,https://localhost
       RATE_LIMIT_DEFAULT: 100/minute
       AI_PROVIDER: ${AI_PROVIDER:-deterministic}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AI_MODEL_NAME: ${AI_MODEL_NAME:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-openai/gpt-oss-120b}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      SCHEDULER_ENABLED: "true"
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
-      BACKEND_BASE_URL: http://localhost:8000
       FRONTEND_BASE_URL: http://localhost:5173
 
 volumes:

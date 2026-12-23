@@ -20,7 +20,7 @@ from smoking_service rather than redefined here — one vocabulary for what
 """
 import uuid
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from app.models.habit import Habit, HabitLog
 from app.models.smoking import SmokingEvent
 from app.services.habit_service import is_due_today
+from app.core.timeutils import zone_for_user
 from app.services.smoking_service import _as_aware_utc, _normalized_trigger, _time_of_day_bucket
 
 Features = dict[str, float]
@@ -86,12 +87,16 @@ def build_smoking_risk_training_set(
     labels: list[bool] = []
     occurred_ats: list[datetime] = []
     trigger_counts: Counter[str] = Counter()
+    tz = zone_for_user(db, user_id)
 
     for event in events:
         normalized = _normalized_trigger(event.trigger)
         feature_rows.append(
             _smoking_features(
-                event.craving_intensity, event.stress_level, event.occurred_at, trigger_counts[normalized]
+                event.craving_intensity,
+                event.stress_level,
+                _as_aware_utc(event.occurred_at).astimezone(tz),
+                trigger_counts[normalized]
             )
         )
         labels.append(event.outcome == "smoked")
@@ -110,7 +115,7 @@ def build_smoking_risk_query_features(
     normalized = _normalized_trigger(trigger)
     prior_events = db.execute(select(SmokingEvent).where(SmokingEvent.user_id == user_id)).scalars()
     trigger_repeat_count = sum(1 for e in prior_events if _normalized_trigger(e.trigger) == normalized)
-    return _smoking_features(craving_intensity, stress_level, datetime.now(timezone.utc), trigger_repeat_count)
+    return _smoking_features(craving_intensity, stress_level, datetime.now(zone_for_user(db, user_id)), trigger_repeat_count)
 
 
 # ---- Habit adherence ----

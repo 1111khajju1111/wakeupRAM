@@ -47,12 +47,12 @@ class GroqProvider:
             raise AIProviderUnavailable(f"Network error calling Groq API: {exc}") from exc
 
         if response.status_code != 200:
-            raise AIProviderUnavailable(f"Groq API returned {response.status_code}: {response.text[:500]}")
+            raise AIProviderUnavailable(f"Groq API returned {response.status_code}")
 
-        body = response.json()
         try:
+            body = response.json()
             raw_text = body["choices"][0]["message"]["content"].strip()
-        except (KeyError, IndexError, AttributeError) as exc:
+        except (ValueError, KeyError, IndexError, AttributeError, TypeError) as exc:
             raise AIProviderUnavailable(f"Unexpected Groq response shape: {exc}") from exc
 
         return parse_json_envelope_response(raw_text)

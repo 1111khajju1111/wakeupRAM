@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
+import { ConfirmButton } from "../../app/ConfirmButton";
 import { countdownsApi } from "../../services/domainApi";
+import { NotificationPermissionCard } from "../notifications/NotificationPermissionCard";
 import type { Countdown } from "../../types/domain";
 
 type LoadState = "loading" | "loaded" | "error";
@@ -46,9 +49,37 @@ export function CountdownsScreen() {
   const [priority, setPriority] = useState<Countdown["priority"]>("medium");
   const [repeatRule, setRepeatRule] = useState<Countdown["repeat_rule"]>("none");
   const [isCreating, setIsCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // A widget or reminder opens /countdowns?focus=<id>.
+  const [searchParams] = useSearchParams();
+  const focusId = searchParams.get("focus");
+  const focusedRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (loadState === "loaded") focusedRef.current?.scrollIntoView?.({ block: "center" });
+  }, [loadState, focusId]);
+
+  function resetForm() {
+    setEditingId(null);
+    setTitle("");
+    setCategory("");
+    setPriority("medium");
+    setRepeatRule("none");
+    setTargetDatetime(toDatetimeLocalValue(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+  }
+
+  function startEditing(countdown: Countdown) {
+    setEditingId(countdown.id);
+    setTitle(countdown.title);
+    setCategory(countdown.category ?? "");
+    setPriority(countdown.priority);
+    setRepeatRule(countdown.repeat_rule);
+    setTargetDatetime(toDatetimeLocalValue(new Date(countdown.target_datetime)));
+    formRef.current?.scrollIntoView?.({ block: "center" });
+  }
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       const data = await countdownsApi.list();
       setCountdowns(data);
@@ -68,17 +99,15 @@ export function CountdownsScreen() {
 
     setIsCreating(true);
     try {
-      await countdownsApi.create({
+      const fields = {
         title: title.trim(),
         target_datetime: new Date(targetDatetime).toISOString(),
-        category: category.trim() || undefined,
         priority,
         repeat_rule: repeatRule,
-      });
-      setTitle("");
-      setCategory("");
-      setPriority("medium");
-      setRepeatRule("none");
+      };
+      if (editingId) await countdownsApi.update(editingId, { ...fields, category: category.trim() || null });
+      else await countdownsApi.create({ ...fields, category: category.trim() || undefined });
+      resetForm();
       await load();
     } finally {
       setIsCreating(false);
@@ -104,7 +133,7 @@ export function CountdownsScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>
@@ -112,14 +141,16 @@ export function CountdownsScreen() {
 
       {loadState === "loaded" && (
         <>
+          <NotificationPermissionCard />
           <section className="countdowns-screen__section" aria-label={t("countdowns.createTitle")}>
-            <h2>{t("countdowns.createTitle")}</h2>
-            <form onSubmit={handleCreate} className="countdowns-screen__form">
+            <h2>{t(editingId ? "countdowns.editTitle" : "countdowns.createTitle")}</h2>
+            <form ref={formRef} onSubmit={handleCreate} className="countdowns-screen__form">
               <input
                 type="text"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 placeholder={t("countdowns.titlePlaceholder")}
+                aria-label={t("countdowns.titlePlaceholder")}
               />
               <label>
                 {t("countdowns.targetLabel")}
@@ -134,6 +165,7 @@ export function CountdownsScreen() {
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
                 placeholder={t("countdowns.categoryPlaceholder")}
+                aria-label={t("countdowns.categoryPlaceholder")}
               />
               <label>
                 {t("countdowns.priorityLabel")}
@@ -159,8 +191,9 @@ export function CountdownsScreen() {
                 </select>
               </label>
               <button type="submit" disabled={isCreating || !title.trim()}>
-                {isCreating ? t("common.loading") : t("common.add")}
+                {isCreating ? t("common.loading") : t(editingId ? "common.save" : "common.add")}
               </button>
+              {editingId && <button type="button" className="button-small" onClick={resetForm}>{t("common.cancel")}</button>}
             </form>
           </section>
 
@@ -173,7 +206,8 @@ export function CountdownsScreen() {
                 {countdowns.map((countdown) => (
                   <li
                     key={countdown.id}
-                    className={`countdowns-screen__item${countdown.is_active ? "" : " countdowns-screen__item--inactive"}`}
+                    ref={countdown.id === focusId ? focusedRef : undefined}
+                    className={`countdowns-screen__item${countdown.is_active ? "" : " countdowns-screen__item--inactive"}${countdown.id === focusId ? " countdowns-screen__item--focused" : ""}`}
                   >
                     <div className="countdowns-screen__item-main">
                       <strong>{countdown.title}</strong>
@@ -188,9 +222,8 @@ export function CountdownsScreen() {
                       <button type="button" onClick={() => void handleToggleActive(countdown)}>
                         {countdown.is_active ? t("countdowns.deactivate") : t("countdowns.activate")}
                       </button>
-                      <button type="button" onClick={() => void handleDelete(countdown.id)}>
-                        {t("common.delete")}
-                      </button>
+                      <button type="button" onClick={() => startEditing(countdown)}>{t("common.edit")}</button>
+                      <ConfirmButton label={t("common.delete")} onConfirm={() => handleDelete(countdown.id)} />
                     </div>
                   </li>
                 ))}

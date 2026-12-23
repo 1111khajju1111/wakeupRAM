@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.models.notification import DEFAULT_ENABLED_TYPES, NOTIFICATION_TYPES
 
@@ -22,6 +22,11 @@ class NotificationRead(BaseModel):
     created_at: datetime
     delivered_at: datetime | None
     actioned_at: datetime | None
+
+
+class ReminderCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    remind_at: AwareDatetime  # a naive time would be silently read as UTC
 
 
 class NotificationStatusUpdate(BaseModel):

@@ -1,26 +1,14 @@
 /**
- * Token storage abstraction — now backed by Capacitor's Preferences plugin
- * on native platforms, plain localStorage on web.
+ * Where the sign-in tokens are kept.
  *
- * Why Preferences on native (Phase 11): Capacitor's Preferences plugin
- * stores data via each platform's native mechanism — on Android that's
- * SharedPreferences, which is already sandboxed to this app by the OS and
- * is the standard place Android apps keep small persisted values. It is
- * NOT hardware-backed encryption (that would be `@capacitor/secure-storage`
- * or the Android Keystore directly, wrapping every value in a key that
- * never leaves hardware) — moving to that is a real future hardening step,
- * not done here, and is noted rather than quietly assumed away.
- *
- * On web, Preferences falls back to localStorage internally anyway (per
- * Capacitor's own docs), so keeping an explicit web branch here changes
- * nothing there — it's the native branch that's the actual improvement.
- *
- * The API is async now (Preferences is always async, even on web) — every
- * call site was updated accordingly when this file changed from sync to
- * async; grep for getAuthTokens/setAuthTokens/clearAuthTokens if adding a
- * new one; they all now return Promises.
+ * Android: encrypted with a key that can't leave the phone's keystore
+ * (SecureStorePlugin.kt). Tokens written by 1.1 and earlier, in plain app
+ * storage, are moved over the first time they're read.
+ * Browser: localStorage, through Preferences. Script running in the page could
+ * read it there; the content security policy is the guard.
  */
 import { Preferences } from "@capacitor/preferences";
+import { isAndroid, SecureStore } from "./native";
 
 export interface AuthTokens {
   accessToken: string;
@@ -29,20 +17,43 @@ export interface AuthTokens {
 
 const STORAGE_KEY = "wake_up_ram.auth_tokens";
 
-export async function getAuthTokens(): Promise<AuthTokens | null> {
-  const { value } = await Preferences.get({ key: STORAGE_KEY });
-  if (!value) return null;
+async function read(): Promise<string | null> {
+  if (!isAndroid()) return (await Preferences.get({ key: STORAGE_KEY })).value;
+  const { value } = await SecureStore.get({ key: STORAGE_KEY });
+  if (value) return value;
+  const { value: old } = await Preferences.get({ key: STORAGE_KEY });
+  if (!old) return null;
+  await write(old);
+  return old;
+}
+
+async function write(value: string): Promise<void> {
+  if (!isAndroid()) return Preferences.set({ key: STORAGE_KEY, value });
   try {
-    return JSON.parse(value) as AuthTokens;
+    await SecureStore.set({ key: STORAGE_KEY, value });
+  } catch {
+    // Some phones' keystores break. App-private storage is what 1.1 used;
+    // being unable to sign in at all would be worse.
+    return Preferences.set({ key: STORAGE_KEY, value });
+  }
+  // Stored safely first, removed from the old place second.
+  await Preferences.remove({ key: STORAGE_KEY });
+}
+
+export async function getAuthTokens(): Promise<AuthTokens | null> {
+  const value = await read();
+  try {
+    return value ? (JSON.parse(value) as AuthTokens) : null;
   } catch {
     return null;
   }
 }
 
 export async function setAuthTokens(tokens: AuthTokens): Promise<void> {
-  await Preferences.set({ key: STORAGE_KEY, value: JSON.stringify(tokens) });
+  await write(JSON.stringify(tokens));
 }
 
 export async function clearAuthTokens(): Promise<void> {
+  if (isAndroid()) await SecureStore.remove({ key: STORAGE_KEY });
   await Preferences.remove({ key: STORAGE_KEY });
 }

@@ -4,6 +4,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models.goal import Goal
 from app.models.task import Task, TaskLog
 from app.schemas.task import TaskCreate, TaskLogCreate, TaskUpdate
 
@@ -19,6 +20,15 @@ def _get_owned_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> Task
     if task is None:
         raise NotFoundError("Task not found")
     return task
+
+
+def _require_owned_goal(db: Session, user_id: uuid.UUID, goal_id: uuid.UUID | None) -> None:
+    """Without this a task could be attached to another user's goal by id."""
+    if goal_id is None:
+        return
+    owned = db.execute(select(Goal.id).where(Goal.id == goal_id, Goal.user_id == user_id)).scalar_one_or_none()
+    if owned is None:
+        raise NotFoundError("Goal not found")
 
 
 def _clear_existing_mission(db: Session, user_id: uuid.UUID, due_date: date | None) -> None:
@@ -37,8 +47,11 @@ def _clear_existing_mission(db: Session, user_id: uuid.UUID, due_date: date | No
         db.add(task)
 
 
-def create_task(db: Session, user_id: uuid.UUID, payload: TaskCreate) -> Task:
+def create_task(db: Session, user_id: uuid.UUID, payload: TaskCreate, new_id: uuid.UUID | None = None) -> Task:
     data = payload.model_dump()
+    if new_id:
+        data["id"] = new_id
+    _require_owned_goal(db, user_id, data.get("goal_id"))
     if data.get("is_daily_mission"):
         _clear_existing_mission(db, user_id, data.get("due_date"))
 
@@ -67,6 +80,7 @@ def get_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> Task:
 def update_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID, payload: TaskUpdate) -> Task:
     task = _get_owned_task(db, user_id, task_id)
     update_data = payload.model_dump(exclude_unset=True)
+    _require_owned_goal(db, user_id, update_data.get("goal_id"))
 
     if update_data.get("is_daily_mission"):
         effective_due_date = update_data.get("due_date", task.due_date)

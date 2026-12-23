@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:paddingStart="16dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="12dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+        android:id="@+id/widget_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_muted"
+        android:textSize="12sp"
+        android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:layout_weight="1"
+        android:maxLines="1" />
+        
+        <ImageView
+            android:id="@+id/widget_refresh"
+            android:layout_width="40dp"
+            android:layout_height="36dp"
+            android:paddingStart="16dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="4dp"
+            android:paddingBottom="8dp"
+            android:src="@drawable/widget_refresh" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/countdown_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_ink"
+        android:textSize="15sp"
+        android:ellipsize="end"
+        android:maxLines="2" />
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="true"
+        android:orientation="horizontal">
+
+        <TextView
+        android:id="@+id/countdown_number"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_ink"
+        android:textSize="40sp"
+        android:fontFamily="monospace"
+        android:includeFontPadding="false"
+        android:maxLines="1" />
+        <TextView
+        android:id="@+id/countdown_unit"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_muted"
+        android:textSize="14sp"
+        android:layout_marginStart="8dp"
+        android:maxLines="1" />
+        <Chronometer
+            android:id="@+id/countdown_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:includeFontPadding="false"
+            android:textColor="@color/widget_ink"
+            android:textSize="32sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <TextView
+        android:id="@+id/countdown_date"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_muted"
+        android:textSize="12sp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="1" />
+        <TextView
+        android:id="@+id/countdown_priority"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_ink"
+        android:textSize="12sp"
+        android:maxLines="1"
+        android:textStyle="bold" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/widget_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/widget_muted"
+        android:textSize="11sp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:visibility="gone" />
+</LinearLayout>

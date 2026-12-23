@@ -1,68 +1,106 @@
 """
 Test fixtures.
 
-Uses an in-memory SQLite engine for fast, isolated tests instead of the real
-Aiven PostgreSQL — good enough for auth/authorization logic since it goes
-through the same SQLAlchemy models. Postgres-specific behavior (JSONB, etc.,
-introduced in later phases) will need a real Postgres test database via
-docker-compose instead.
+Runs on in-memory SQLite by default. Set TEST_DATABASE_URL to a throwaway
+PostgreSQL database to run the same suite there; tests that need real
+PostgreSQL behaviour (advisory locks, migrations, concurrency) are marked
+`postgres` and skipped without it. CI runs both.
 """
 import os
 
-os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
-os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-not-for-production")
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
+# Assigned, not setdefault: tests drop tables, so a DATABASE_URL left in the
+# shell must never be what they run against.
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL or "sqlite:///:memory:"
+os.environ["JWT_SECRET_KEY"] = "test-secret-key-not-for-production-use"
+os.environ["ENVIRONMENT"] = "test"
+os.environ["AI_PROVIDER"] = "deterministic"
+os.environ["EMAIL_PROVIDER"] = "none"
+os.environ["SCHEDULER_ENABLED"] = "false"
+os.environ["FRONTEND_BASE_URL"] = "https://app.example.test"
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import models as _models  # noqa: F401  ensures all tables register on Base.metadata
+from app.core.rate_limit import limiter
 from app.database.base import Base
 from app.database.session import get_db
-from app.main import app, limiter
-from app import models as _models  # noqa: F401  ensures all tables register on Base.metadata
+from app.main import app
+
+
+def pytest_collection_modifyitems(items):
+    if TEST_DATABASE_URL:
+        return
+    skip = pytest.mark.skip(reason="needs PostgreSQL: set TEST_DATABASE_URL")
+    for item in items:
+        if "postgres" in item.keywords:
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)
-def _reset_rate_limiter():
-    # `app` (and therefore `limiter`) is a single module-level instance
-    # shared by every test in the process — its in-memory request counters
-    # don't know a new test function has started. Without this, whichever
-    # test happens to run once the suite's cumulative request count crosses
-    # RATE_LIMIT_DEFAULT within the same rolling window gets a spurious 429,
-    # even though nothing about that test itself is wrong. Real rate-limit
-    # behavior within a single test (if one is ever written to check it) is
-    # unaffected — this only clears state *between* tests.
+def _rate_limiter():
+    # Every test shares one process-wide limiter and one client address, so
+    # limits are off unless a test is about them (see test_security.py).
     limiter.reset()
+    limiter.enabled = False
     yield
+    limiter.enabled = True
+
+
+@pytest.fixture(scope="session")
+def _pg_engine():
+    if not TEST_DATABASE_URL:
+        yield None
+        return
+    engine = create_engine(TEST_DATABASE_URL)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+    Base.metadata.create_all(bind=engine)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture()
-def db_session():
-    engine = create_engine(
-        "sqlite:///:memory:",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    Base.metadata.create_all(bind=engine)
+def db_engine(_pg_engine):
+    if _pg_engine is not None:
+        yield _pg_engine
+        names = ", ".join(table.name for table in Base.metadata.sorted_tables)
+        with _pg_engine.begin() as connection:
+            connection.execute(text(f"TRUNCATE {names} CASCADE"))
+        return
 
-    session = TestingSessionLocal()
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+
+    @event.listens_for(engine, "connect")
+    def _enforce_foreign_keys(connection, _):
+        # Off by default in SQLite; without it cascades silently do nothing.
+        connection.execute("PRAGMA foreign_keys=ON")
+
+    Base.metadata.create_all(bind=engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture()
+def db_session(db_engine):
+    session = sessionmaker(autocommit=False, autoflush=False, bind=db_engine)()
     try:
         yield session
     finally:
         session.close()
-        Base.metadata.drop_all(bind=engine)
 
 
 @pytest.fixture()
 def client(db_session):
     def override_get_db():
-        try:
-            yield db_session
-        finally:
-            pass
+        yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:

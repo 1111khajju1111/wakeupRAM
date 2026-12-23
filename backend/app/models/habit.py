@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy import Uuid as UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -35,6 +35,9 @@ class Habit(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 class HabitLog(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "habit_logs"
+    # One completion per habit per day, enforced by the database so two
+    # simultaneous taps (app + widget) can't both insert.
+    __table_args__ = (UniqueConstraint("habit_id", "completed_on", name="uq_habit_logs_habit_day"),)
 
     habit_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("habits.id", ondelete="CASCADE"), nullable=False, index=True

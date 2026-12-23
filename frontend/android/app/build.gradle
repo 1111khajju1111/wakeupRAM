@@ -1,0 +1,100 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+// Upload key, from keystore.properties (git-ignored) or CI secrets. Without
+// either, release builds come out unsigned instead of signed with a wrong key.
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) {
+    keystoreFile.withInputStream { keystore.load(it) }
+}
+def signingValue = { name, variable -> keystore.getProperty(name) ?: System.getenv(variable) }
+def uploadStore = signingValue('storeFile', 'ANDROID_KEYSTORE_PATH')
+
+if (!file('libs/sherpa-onnx.aar').exists() || !file('src/main/assets/voice/speaker.onnx').exists()) {
+    throw new GradleException("The voice models are missing. Run `npm run voice:models` in the frontend folder, then build again.")
+}
+
+android {
+    namespace = "com.wakeupram.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.wakeupram.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // Google Play needs a higher versionCode for every upload.
+        versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '10200').toInteger())
+        versionName "1.2.0"
+        // x86_64 is for the emulator; an app bundle sends each phone only its own.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (uploadStore) {
+            release {
+                storeFile rootProject.file(uploadStore)
+                storePassword signingValue('storePassword', 'ANDROID_KEYSTORE_PASSWORD')
+                keyAlias signingValue('keyAlias', 'ANDROID_KEY_ALIAS')
+                keyPassword signingValue('keyPassword', 'ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    // The device tests read the same API fixture as the JVM tests.
+    sourceSets.androidTest.assets.srcDirs += 'src/test/resources'
+    buildTypes {
+        release {
+            if (uploadStore) {
+                signingConfig signingConfigs.release
+            }
+            // Off: Capacitor finds plugins and their methods by reflection.
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.work:work-runtime:$workVersion"
+    implementation project(':capacitor-android')
+    implementation "androidx.biometric:biometric:$biometricVersion"
+    // On-device speech models. Not in Git (77 MB): `npm run voice:models` fetches it.
+    implementation files('libs/sherpa-onnx.aar')
+    testImplementation "junit:junit:$junitVersion"
+    // android.jar's org.json only throws on the JVM; tests need a real one.
+    testImplementation 'org.json:json:20240303'
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

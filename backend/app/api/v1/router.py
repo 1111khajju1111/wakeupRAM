@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     goals,
     habits,
     health,
+    insights,
     memories,
     notifications,
     predictions,
@@ -17,6 +18,7 @@ from app.api.v1.endpoints import (
     today,
     users,
     voice,
+    widgets,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -35,9 +37,6 @@ api_router.include_router(countdowns.router)
 api_router.include_router(notifications.router)
 api_router.include_router(calls.router)
 api_router.include_router(predictions.router)
+api_router.include_router(insights.router)
 api_router.include_router(voice.router)
-
-# Phase 11+ will add, in this same pattern:
-# Phase 11: Capacitor Android + permissions + local storage
-# Phase 12: native countdown widget
-# Phase 13: security hardening + tests + deployment
+api_router.include_router(widgets.router)

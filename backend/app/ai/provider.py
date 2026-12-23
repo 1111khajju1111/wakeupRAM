@@ -56,14 +56,38 @@ commentary before or after it. Shape:
   "memory_updates": [
     {"category": "fact|preference|goal_context|habit_context|lesson|behavior_pattern|context",
      "content": "<a single, specific, durable statement>",
-     "confidence": <0.0-1.0>}
+     "confidence": <0.0-1.0>,
+     "sensitive": <true for health, money, relationships, beliefs, location or anything else private>,
+     "asked_to_remember": <true only if the user told you to remember it>}
   ]
 }
 
 Only include a memory_update for something durable and specific the user
 revealed this turn — not your own reasoning, not restating what they already
 have stored, not speculation. If nothing durable came up, use an empty list.
+A sensitive item is saved only if the user told you to remember it. If it would
+help to keep one, ask them first in your reply.
 """.strip()
+
+
+def _clean_memory_updates(raw: object) -> list[dict]:
+    """Model output is untrusted: keep only well-formed candidates so one odd
+    field can't fail a turn whose reply was fine."""
+    cleaned = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        category, content = item.get("category"), item.get("content")
+        if not isinstance(category, str) or not isinstance(content, str) or not content.strip():
+            continue
+        if item.get("sensitive") is True and item.get("asked_to_remember") is not True:
+            continue
+        try:
+            confidence = float(item.get("confidence", 0.6))
+        except (TypeError, ValueError):
+            confidence = 0.6
+        cleaned.append({"category": category, "content": content.strip()[:2000], "confidence": confidence})
+    return cleaned
 
 
 def parse_json_envelope_response(raw_text: str) -> AIResponse:
@@ -81,7 +105,7 @@ def parse_json_envelope_response(raw_text: str) -> AIResponse:
     try:
         parsed = json.loads(cleaned)
         reply_text = parsed.get("reply", "").strip()
-        memory_updates = parsed.get("memory_updates", [])
+        memory_updates = _clean_memory_updates(parsed.get("memory_updates"))
         if reply_text:
             return AIResponse(reply_text=reply_text, memory_updates=memory_updates)
     except (json.JSONDecodeError, AttributeError):

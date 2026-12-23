@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
+from app.core.timeutils import local_today
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.habit import (
@@ -42,7 +43,7 @@ def list_habits(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[HabitWithStreak]:
-    today = date.today()
+    today = local_today(db, current_user.id)
     habits = habit_service.list_habits(db, current_user.id, active_only=active_only)
     return [_to_with_streak(db, habit, today) for habit in habits]
 
@@ -54,7 +55,7 @@ def create_habit(
     db: Session = Depends(get_db),
 ) -> HabitWithStreak:
     habit = habit_service.create_habit(db, current_user.id, payload)
-    return _to_with_streak(db, habit, date.today())
+    return _to_with_streak(db, habit, local_today(db, current_user.id))
 
 
 @router.patch("/{habit_id}", response_model=HabitWithStreak)
@@ -68,7 +69,7 @@ def update_habit(
         habit = habit_service.update_habit(db, current_user.id, habit_id, payload)
     except habit_service.NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    return _to_with_streak(db, habit, date.today())
+    return _to_with_streak(db, habit, local_today(db, current_user.id))
 
 
 @router.delete("/{habit_id}", status_code=status.HTTP_204_NO_CONTENT)

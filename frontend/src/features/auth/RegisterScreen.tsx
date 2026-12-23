@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../../store/AuthContext";
-import { ApiError } from "../../services/apiClient";
+import { ApiError, NetworkError } from "../../services/apiClient";
 
 export function RegisterScreen() {
   const { t } = useTranslation();
@@ -20,10 +20,16 @@ export function RegisterScreen() {
     setIsSubmitting(true);
     try {
       await register(email, password);
-      navigate("/", { replace: true });
+      navigate("/welcome", { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setError(t("auth.emailInUse"));
+      } else if (err instanceof ApiError && err.status === 422) {
+        setError(t("account.checkInput"));
+      } else if (err instanceof ApiError && err.status === 403) {
+        setError(t("auth.verifyFirst"));
+      } else if (err instanceof NetworkError) {
+        setError(t("common.offlineAction"));
       } else {
         setError(t("common.somethingWentWrong"));
       }
@@ -58,7 +64,11 @@ export function RegisterScreen() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          <span className="field__hint">{t("account.passwordHint")}</span>
         </label>
+        <p className="field__hint">
+          {t("account.agree")} <Link to="/terms">{t("account.terms")}</Link> · <Link to="/privacy">{t("account.privacy")}</Link>
+        </p>
 
         {error && (
           <p role="alert" className="field-error">

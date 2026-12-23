@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
+from app.core.timeutils import local_today
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.health import (
@@ -32,7 +33,7 @@ router = APIRouter(prefix="/health", tags=["health"])
 def get_today_summary(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> HealthTodaySummary:
-    return HealthTodaySummary(**health_service.get_today_summary(db, current_user.id, date.today()))
+    return HealthTodaySummary(**health_service.get_today_summary(db, current_user.id, local_today(db, current_user.id)))
 
 
 # ---- Diet ----

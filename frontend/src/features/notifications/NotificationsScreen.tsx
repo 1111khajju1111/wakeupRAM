@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { notificationsApi } from "../../services/domainApi";
-import { cancelNativeNotification, scheduleNativeNotification } from "../../services/nativeNotifications";
+import { NotificationPermissionCard } from "./NotificationPermissionCard";
 import type { NotificationItem, NotificationPreferences, NotificationType } from "../../types/domain";
 
 type LoadState = "loading" | "loaded" | "error";
@@ -17,48 +17,18 @@ const NOTIFICATION_TYPES: NotificationType[] = [
 const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => hour);
 
 /**
- * Phase 8 scope: this screen triggers the same on-demand notification
- * engine the backend documents (notification_service.generate_for_user) —
- * there's no background scheduler yet (that's Phase 13 infra), so
- * "Refresh" is the honest, visible stand-in for what a cron job will later
- * do silently. Preferences (quiet hours, daily cap, per-type opt-out) are
- * real and persisted, not decorative.
- *
- * Phase 11 addition: every load also mirrors the fetched notifications into
- * real OS-level Android notifications via
- * services/nativeNotifications.ts — scheduling anything still `pending`
- * and cancelling anything that's moved to `dismissed`/`actioned` (e.g. from
- * another device, or from a previous session's native tray entry that's
- * now stale). That bridge is a documented no-op on web, so this runs
- * unconditionally rather than needing a platform check here. All the
- * eligibility/dedup/quiet-hours logic stays server-side — this only keeps
- * the device's notification tray in sync with what the backend already
- * decided.
+ * The backend decides which notifications exist and when they fire. This
+ * screen lists them and edits the rules; services/nativeNotifications.ts
+ * mirrors the same list into Android's tray.
  */
 export function NotificationsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const syncNativeNotifications = useCallback(async (items: NotificationItem[]) => {
-    // Best-effort presentation sync — the in-app list above is already the
-    // source of truth and renders regardless, so a native-bridge failure
-    // (e.g. permission not yet granted) is swallowed here rather than
-    // surfaced as a screen-level error.
-    await Promise.all(
-      items.map((item) =>
-        (item.status === "dismissed" || item.status === "actioned"
-          ? cancelNativeNotification(item.id)
-          : scheduleNativeNotification(item)
-        ).catch(() => undefined),
-      ),
-    );
-  }, []);
-
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       const [notificationsData, preferencesData] = await Promise.all([
         notificationsApi.list(),
@@ -67,11 +37,10 @@ export function NotificationsScreen() {
       setNotifications(notificationsData);
       setPreferences(preferencesData);
       setLoadState("loaded");
-      void syncNativeNotifications(notificationsData);
     } catch {
       setLoadState("error");
     }
-  }, [syncNativeNotifications]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -111,7 +80,7 @@ export function NotificationsScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>
@@ -119,6 +88,7 @@ export function NotificationsScreen() {
 
       {loadState === "loaded" && preferences && (
         <>
+          <NotificationPermissionCard />
           <button className="notifications-screen__refresh" type="button" disabled={isRefreshing} onClick={() => void handleRefresh()}>
             {isRefreshing ? t("common.loading") : t("notifications.refresh")}
           </button>
@@ -139,7 +109,11 @@ export function NotificationsScreen() {
                       <strong>{notification.title}</strong>
                     </div>
                     <p>{notification.body}</p>
-                    {notification.status !== "dismissed" && (
+                    <small>
+                      {new Date(notification.trigger_at).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}
+                      {notification.status === "expired" && ` · ${t("notifications.expired")}`}
+                    </small>
+                    {notification.status !== "dismissed" && notification.status !== "expired" && (
                       <div className="notifications-screen__item-actions">
                         {notification.status !== "actioned" && (
                           <button type="button" onClick={() => void handleStatusChange(notification.id, "actioned")}>
@@ -166,8 +140,12 @@ export function NotificationsScreen() {
                   type="number"
                   min="1"
                   max="50"
-                  value={preferences.max_per_day}
-                  onChange={(event) => void handlePreferenceChange({ max_per_day: Number(event.target.value) })}
+                  defaultValue={preferences.max_per_day}
+                  onBlur={(event) => {
+                    const value = Math.min(50, Math.max(1, Math.round(Number(event.target.value)) || 1));
+                    event.target.value = String(value);
+                    if (value !== preferences.max_per_day) void handlePreferenceChange({ max_per_day: value });
+                  }}
                 />
               </label>
 

@@ -1,0 +1,66 @@
+# Builds the signed bundle for Google Play. It only builds: uploading to Play
+# stays a manual step. Start it from the Actions tab.
+name: Android release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Version code. Must be higher than the last one uploaded to Google Play."
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  bundle:
+    needs: checks # nothing is signed unless every test passed
+    runs-on: ubuntu-latest
+    environment: release
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Required settings
+        env:
+          URL: ${{ vars.VITE_API_BASE_URL }}
+          EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          for name in URL EMAIL KEY; do
+            [ -n "${!name}" ] || { echo "::error::$name is missing. See docs/ANDROID.md, Signing."; exit 1; }
+          done
+          case "$URL" in https://*) ;; *) echo "::error::VITE_API_BASE_URL must start with https://"; exit 1;; esac
+      - uses: actions/cache@v4
+        with:
+          path: |
+            frontend/android/app/libs/sherpa-onnx.aar
+            frontend/android/app/src/main/assets/voice
+          key: voice-models-${{ hashFiles('frontend/scripts/fetch-voice-models.mjs') }}
+      - run: npm ci && npm run voice:models && npm run build && npx cap sync android
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+      - name: Signed bundle
+        working-directory: frontend/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          ./gradlew bundleRelease
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified"
+          rm "$ANDROID_KEYSTORE_PATH"
+      - uses: actions/upload-artifact@v4
+        with: { name: wake-up-ram-release-aab, path: frontend/android/app/build/outputs/bundle/release/app-release.aab, if-no-files-found: error }

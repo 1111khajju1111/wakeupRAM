@@ -152,8 +152,10 @@ def delete_income(db: Session, user_id: uuid.UUID, income_id: uuid.UUID) -> None
 # ---- Expense ----
 
 
-def create_expense(db: Session, user_id: uuid.UUID, payload: ExpenseCreate) -> Expense:
-    expense = Expense(user_id=user_id, **payload.model_dump())
+def create_expense(
+    db: Session, user_id: uuid.UUID, payload: ExpenseCreate, new_id: uuid.UUID | None = None
+) -> Expense:
+    expense = Expense(user_id=user_id, **({"id": new_id} if new_id else {}), **payload.model_dump())
     db.add(expense)
     db.commit()
     db.refresh(expense)

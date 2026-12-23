@@ -10,6 +10,8 @@ class ConversationCreate(BaseModel):
         default="adaptive",
         pattern="^(friend|teacher|commander|coach|financial_guide|health_coach|adaptive)$",
     )
+    # Overrides the profile's language for this conversation only.
+    language: str | None = Field(default=None, pattern="^(en|te|mixed)$")
 
 
 class ConversationRead(BaseModel):
@@ -39,3 +41,18 @@ class MessageRead(BaseModel):
 class MessageExchange(BaseModel):
     user_message: MessageRead
     assistant_message: MessageRead
+
+
+class MessageReportCreate(BaseModel):
+    reason: str = Field(pattern="^(harmful|inaccurate|offensive|privacy|other)$")
+    details: str | None = Field(default=None, max_length=1000)
+
+
+class MessageReportRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    message_id: uuid.UUID
+    reason: str
+    status: str
+    created_at: datetime

@@ -39,6 +39,12 @@ _REDACT_KEYS = {
     "jwt_secret_key",
     "groq_api_key",
     "google_api_key",
+    "elevenlabs_api_key",
+    "sarvam_api_key",
+    "resend_api_key",
+    "smtp_password",
+    "token",
+    "widget_token",
 }
 
 
@@ -89,7 +95,7 @@ def configure_logging() -> None:
 
     # Quiet noisy third-party loggers down to warnings only; app code and
     # uvicorn's own access/error logs still flow through at INFO.
-    for noisy in ("sqlalchemy.engine", "passlib", "httpx"):
+    for noisy in ("sqlalchemy.engine", "httpx", "httpcore", "apscheduler"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 

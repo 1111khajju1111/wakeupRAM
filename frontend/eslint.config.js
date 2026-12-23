@@ -8,9 +8,14 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 
 export default tseslint.config(
-  { ignores: ["dist", "android", "node_modules", "coverage"] },
+  { ignores: ["dist", "dist-e2e", "android", "node_modules", "coverage", "playwright-report", "test-results"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  { files: ["brand/**", "scripts/**", "*.js"], languageOptions: { globals: { process: "readonly", console: "readonly" } } },
+  {
+    files: ["public/sw.js"],
+    languageOptions: { globals: { self: "readonly", caches: "readonly", fetch: "readonly", URL: "readonly" } },
+  },
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
@@ -30,6 +35,9 @@ export default tseslint.config(
       // import React in every file.
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
+      // Flags every `useEffect(() => void load())`, even when all the state
+      // changes in load() come after an await, which is what it recommends.
+      "react-hooks/set-state-in-effect": "off",
       "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       // Zero-hardcoding requirement (master doc section 22): catch the most
@@ -44,5 +52,7 @@ export default tseslint.config(
         },
       ],
     },
-  }
+  },
+  // Tests run against a local server on purpose.
+  { files: ["e2e/**", "playwright.config.ts"], rules: { "no-restricted-syntax": "off" } },
 );

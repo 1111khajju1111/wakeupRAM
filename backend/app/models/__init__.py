@@ -18,9 +18,22 @@ from app.models.notification import Notification, NotificationPreference  # noqa
 from app.models.voice_call import VoiceCall  # noqa: F401
 from app.models.prediction import ModelFeature, ModelVersion, Prediction, PredictionFeedback  # noqa: F401
 from app.models.audit_log import AuditLog  # noqa: F401
+from app.models.auth_session import AuthSession, OneTimeToken  # noqa: F401
+from app.models.message_report import MessageReport  # noqa: F401
+from app.models.insight import InsightEvent  # noqa: F401
+from app.models.voice import VoiceCommand, VoiceNickname, VoiceSettings  # noqa: F401
+from app.models.widget import WidgetPreference  # noqa: F401
 
 __all__ = [
     "AuditLog",
+    "AuthSession",
+    "OneTimeToken",
+    "MessageReport",
+    "WidgetPreference",
+    "VoiceCommand",
+    "VoiceSettings",
+    "VoiceNickname",
+    "InsightEvent",
     "User",
     "Profile",
     "Goal",

@@ -37,7 +37,6 @@ export function SmokingScreen() {
   const [savingReflectionId, setSavingReflectionId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       const [summaryData, eventsData] = await Promise.all([smokingApi.summary(), smokingApi.listEvents()]);
       setSummary(summaryData);
@@ -99,7 +98,7 @@ export function SmokingScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>

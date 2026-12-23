@@ -90,11 +90,21 @@ def _get_owned_countdown(db: Session, user_id: uuid.UUID, countdown_id: uuid.UUI
     return countdown
 
 
+def _sync_reminders(db: Session, *countdowns: Countdown) -> None:
+    # Imported here: notification_service reads countdowns through this module.
+    from app.services import notification_service
+
+    for countdown in countdowns:
+        db.refresh(countdown)
+        notification_service.sync_countdown_reminders(db, countdown)
+        db.refresh(countdown)
+
+
 def create_countdown(db: Session, user_id: uuid.UUID, payload: CountdownCreate) -> Countdown:
     countdown = Countdown(user_id=user_id, **payload.model_dump())
     db.add(countdown)
     db.commit()
-    db.refresh(countdown)
+    _sync_reminders(db, countdown)
     return countdown
 
 
@@ -104,14 +114,11 @@ def list_countdowns(db: Session, user_id: uuid.UUID, active_only: bool = False) 
         stmt = stmt.where(Countdown.is_active.is_(True))
     countdowns = list(db.execute(stmt.order_by(Countdown.target_datetime.asc())).scalars())
 
-    changed_any = False
-    for countdown in countdowns:
-        if roll_forward_if_due(countdown):
-            db.add(countdown)
-            changed_any = True
-    if changed_any:
+    rolled = [countdown for countdown in countdowns if roll_forward_if_due(countdown)]
+    if rolled:
         db.commit()
-        countdowns.sort(key=lambda c: c.target_datetime)
+        _sync_reminders(db, *rolled)
+        countdowns.sort(key=lambda c: _as_aware_utc(c.target_datetime))
 
     return countdowns
 
@@ -127,9 +134,8 @@ def get_next_active_countdown(db: Session, user_id: uuid.UUID) -> Countdown | No
 def get_countdown(db: Session, user_id: uuid.UUID, countdown_id: uuid.UUID) -> Countdown:
     countdown = _get_owned_countdown(db, user_id, countdown_id)
     if roll_forward_if_due(countdown):
-        db.add(countdown)
         db.commit()
-        db.refresh(countdown)
+        _sync_reminders(db, countdown)
     return countdown
 
 
@@ -141,11 +147,14 @@ def update_countdown(
         setattr(countdown, field, value)
     db.add(countdown)
     db.commit()
-    db.refresh(countdown)
+    _sync_reminders(db, countdown)
     return countdown
 
 
 def delete_countdown(db: Session, user_id: uuid.UUID, countdown_id: uuid.UUID) -> None:
+    from app.services import notification_service
+
     countdown = _get_owned_countdown(db, user_id, countdown_id)
+    notification_service.cancel_countdown_reminders(db, user_id, countdown_id)
     db.delete(countdown)
     db.commit()

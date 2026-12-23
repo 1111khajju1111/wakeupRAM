@@ -1,9 +1,12 @@
+import re
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 
-from sqlalchemy import nullslast, select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import as_aware_utc
 from app.models.memory import Memory
 
 VALID_CATEGORIES = {
@@ -142,25 +145,65 @@ def list_memories(
     return list(db.execute(stmt.order_by(Memory.relevance.desc(), Memory.updated_at.desc())).scalars())
 
 
-def retrieve_for_prompt(db: Session, user_id: uuid.UUID, limit: int) -> list[Memory]:
-    """Simple recency/relevance retrieval for Phase 3. Real semantic
-    (embedding-based) retrieval is future ML work — this is the honest
-    placeholder until then, not a claim of smarter ranking than it does."""
-    stmt = (
-        select(Memory)
-        .where(Memory.user_id == user_id, Memory.status == "active")
-        .order_by(Memory.relevance.desc(), nullslast(Memory.last_used_at.desc()))
-        .limit(limit)
-    )
-    memories = list(db.execute(stmt).scalars())
+# Words that say nothing about the topic, in the languages people use here.
+_STOPWORDS = frozenset(
+    "a an and are as at be but by can did do does for from had has have how i if in is it me my of on or our she he "
+    "so that the their them then there they this to was we were what when where which who why will with you your about "
+    "not just ram user wants likes prefers ki ku lo na naa nenu nuvvu em ela ani".split()
+)
+# Enough to find what matters, small enough to score in a moment.
+_MAX_SCORED = 1000
 
+
+def _topics(text: str) -> set[str]:
+    words = re.findall(r"[^\W_]+", text.casefold())
+    # A crude stem, so "studying" meets "study" and "habits" meets "habit".
+    return {re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w for w in words if w not in _STOPWORDS and len(w) > 1}
+
+
+def retrieve_for_prompt(db: Session, user_id: uuid.UUID, limit: int, about: str = "") -> list[Memory]:
+    """The memories most worth telling the model for this message.
+
+    Words shared with the message count most (rare words more than common
+    ones), then how sure the memory is, then how recently it changed. It
+    compares words, not meaning: "exam" doesn't find "test". Each memory that
+    shares a topic gains a little lasting relevance; the others fade."""
+    memories = list(
+        db.execute(
+            select(Memory)
+            .where(Memory.user_id == user_id, Memory.status == "active")
+            .order_by(Memory.updated_at.desc())
+            .limit(_MAX_SCORED)
+        ).scalars()
+    )
     now = datetime.now(timezone.utc)
-    for memory in memories:
-        memory.last_used_at = now
-        db.add(memory)
+    topics = {memory.id: _topics(memory.content) for memory in memories}
+    wanted = _topics(about)
+    frequency = Counter(word for words in topics.values() for word in words)
+
+    def overlap(memory: Memory) -> float:
+        found = sum(1 / frequency[word] ** 0.5 for word in wanted & topics[memory.id])
+        return min(1.0, found / min(3, len(wanted))) if wanted else 0.0
+
+    def score(memory: Memory) -> float:
+        age_days = max(0.0, (now - as_aware_utc(memory.updated_at)).total_seconds() / 86400)
+        return 3 * overlap(memory) + memory.confidence + memory.relevance + 1 / (1 + age_days / 30)
+
+    chosen = sorted(memories, key=score, reverse=True)[:limit]
+    for memory in chosen:
+        relevance = memory.relevance
+        if wanted:
+            relevance = round(relevance + 0.1 * ((1.0 if overlap(memory) > 0 else 0.3) - relevance), 4)
+        # updated_at keeps meaning "the content changed", so it is set to itself.
+        db.execute(
+            update(Memory)
+            .where(Memory.id == memory.id)
+            .values(last_used_at=now, relevance=relevance, updated_at=Memory.updated_at)
+            .execution_options(synchronize_session=False)
+        )
     db.commit()
 
-    return memories
+    return chosen
 
 
 def _get_owned_memory(db: Session, user_id: uuid.UUID, memory_id: uuid.UUID) -> Memory:
@@ -169,6 +212,14 @@ def _get_owned_memory(db: Session, user_id: uuid.UUID, memory_id: uuid.UUID) -> 
     ).scalar_one_or_none()
     if memory is None:
         raise NotFoundError("Memory not found")
+    return memory
+
+
+def correct_memory(db: Session, user_id: uuid.UUID, memory_id: uuid.UUID, content: str) -> Memory:
+    memory = _get_owned_memory(db, user_id, memory_id)
+    memory.content, memory.source, memory.confidence, memory.status = content, "user_stated", 1.0, "active"
+    db.commit()
+    db.refresh(memory)
     return memory
 
 

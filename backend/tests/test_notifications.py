@@ -174,22 +174,168 @@ def test_habit_intervention_does_not_fire_once_logged(client, db_session):
     assert notification_service.generate_for_user(db_session, user_id, now=evening) == []
 
 
-def test_quiet_hours_defers_trigger_time_rather_than_dropping_it(client, db_session):
-    headers = register_and_login(client)
-    user_id = _get_user_id(client, headers)
+def _quiet_22_to_7(client, headers):
     client.patch(
         "/api/v1/notifications/preferences",
         json={"quiet_hours_start_hour": 22, "quiet_hours_end_hour": 7},
         headers=headers,
     )
 
-    late_night = datetime.now(timezone.utc).replace(hour=23, minute=0, second=0, microsecond=0)
-    target = late_night + timedelta(minutes=10)
-    _create_countdown(client, headers, target_datetime=target.isoformat(), notification_offsets_minutes=[60])
 
-    created = notification_service.generate_for_user(db_session, user_id, now=late_night)
-    assert len(created) == 1
-    assert created[0].trigger_at.hour == 7  # deferred to quiet_hours_end, not delivered at 23:00
+def _in_two_days(hour, minute=0):
+    day = datetime.now(timezone.utc) + timedelta(days=2)
+    return day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+
+
+def _parse(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
+
+
+def test_quiet_hours_defers_trigger_time_rather_than_dropping_it(client):
+    headers = register_and_login(client)
+    _quiet_22_to_7(client, headers)
+    # 10:00 event, 11 hours' notice -> 23:00, which is quiet -> 07:00.
+    _create_countdown(
+        client, headers, target_datetime=_in_two_days(10).isoformat(), notification_offsets_minutes=[660]
+    )
+    [reminder] = client.get("/api/v1/notifications", headers=headers).json()
+    assert _parse(reminder["trigger_at"]) == _in_two_days(7)
+    assert "3 hours away" in reminder["body"]  # true at 07:00, not the configured 11
+
+
+def test_reminder_moves_before_quiet_hours_when_deferring_would_miss_the_event(client):
+    headers = register_and_login(client)
+    _quiet_22_to_7(client, headers)
+    # 06:00 exam, one hour's notice: 07:00 would be after the exam.
+    target = _in_two_days(6)
+    _create_countdown(client, headers, target_datetime=target.isoformat(), notification_offsets_minutes=[60])
+    [reminder] = client.get("/api/v1/notifications", headers=headers).json()
+    assert _parse(reminder["trigger_at"]) == target - timedelta(hours=8, minutes=1)
+
+
+def test_engine_defers_a_nudge_that_comes_due_in_quiet_hours(client, db_session):
+    headers = register_and_login(client)
+    user_id = _get_user_id(client, headers)
+    _quiet_22_to_7(client, headers)
+    client.post("/api/v1/habits", json={"title": "Evening reading"}, headers=headers)
+    late = datetime.now(timezone.utc).replace(hour=23, minute=0, second=0, microsecond=0)
+    [created] = notification_service.generate_for_user(db_session, user_id, now=late)
+    assert created.trigger_at.hour == 7
+
+
+# ---- Countdown reminder lifecycle ----
+
+
+def _pending(client, headers):
+    return client.get("/api/v1/notifications?status=pending", headers=headers).json()
+
+
+def test_creating_a_countdown_writes_future_reminders_immediately(client):
+    headers = register_and_login(client)
+    _create_countdown(client, headers)  # in 5 days, default offsets: 1 day and 1 hour
+    pending = _pending(client, headers)
+    assert len(pending) == 2
+    assert all(_parse(n["trigger_at"]) > datetime.now(timezone.utc) for n in pending)
+    assert {n["body"] for n in pending} == {'"Board exam" is 1 day away.', '"Board exam" is 1 hour away.'}
+
+
+def test_editing_the_time_cancels_old_reminders_and_schedules_new_ones(client):
+    headers = register_and_login(client)
+    countdown = _create_countdown(client, headers).json()
+    before = {n["id"] for n in _pending(client, headers)}
+    # Same day, different hour: must still count as a change.
+    moved = _parse(countdown["target_datetime"]) + timedelta(hours=1)
+    client.patch(
+        f"/api/v1/countdowns/{countdown['id']}", json={"target_datetime": moved.isoformat()}, headers=headers
+    )
+    after = _pending(client, headers)
+    assert len(after) == 2
+    assert before.isdisjoint(n["id"] for n in after)
+    assert {_parse(n["trigger_at"]) for n in after} == {moved - timedelta(days=1), moved - timedelta(hours=1)}
+
+
+def test_editing_the_time_back_revives_rather_than_duplicates(client):
+    headers = register_and_login(client)
+    countdown = _create_countdown(client, headers).json()
+    url, original = f"/api/v1/countdowns/{countdown['id']}", countdown["target_datetime"]
+    before = {n["id"] for n in _pending(client, headers)}
+    later = (_parse(original) + timedelta(hours=1)).isoformat()
+    client.patch(url, json={"target_datetime": later}, headers=headers)
+    client.patch(url, json={"target_datetime": _parse(original).isoformat()}, headers=headers)
+    assert {n["id"] for n in _pending(client, headers)} == before
+
+
+def test_renaming_updates_pending_reminder_text(client):
+    headers = register_and_login(client)
+    countdown = _create_countdown(client, headers).json()
+    client.patch(f"/api/v1/countdowns/{countdown['id']}", json={"title": "Final exam"}, headers=headers)
+    assert {n["title"] for n in _pending(client, headers)} == {"Final exam"}
+
+
+def test_pausing_and_deleting_cancel_pending_reminders(client):
+    headers = register_and_login(client)
+    url = f"/api/v1/countdowns/{_create_countdown(client, headers).json()['id']}"
+    client.patch(url, json={"is_active": False}, headers=headers)
+    assert _pending(client, headers) == []
+    client.patch(url, json={"is_active": True}, headers=headers)
+    assert len(_pending(client, headers)) == 2
+    assert client.delete(url, headers=headers).status_code == 204
+    assert _pending(client, headers) == []
+
+
+def test_turning_deadline_reminders_off_and_on(client):
+    headers = register_and_login(client)
+    _create_countdown(client, headers)
+    url = "/api/v1/notifications/preferences"
+    client.patch(url, json={"enabled_types": {"deadline": False}}, headers=headers)
+    assert _pending(client, headers) == []
+    client.patch(url, json={"enabled_types": {"deadline": True}}, headers=headers)
+    assert len(_pending(client, headers)) == 2
+
+
+def test_refresh_does_not_duplicate_a_scheduled_reminder_once_it_is_due(client, db_session):
+    headers = register_and_login(client)
+    user_id = _get_user_id(client, headers)
+    target = datetime.now(timezone.utc) + timedelta(hours=2)
+    _create_countdown(client, headers, target_datetime=target.isoformat(), notification_offsets_minutes=[60])
+    assert notification_service.generate_for_user(db_session, user_id, now=target - timedelta(minutes=30)) == []
+
+
+def test_no_reminder_for_an_event_long_past(client, db_session):
+    headers = register_and_login(client)
+    user_id = _get_user_id(client, headers)
+    target = datetime.now(timezone.utc) - timedelta(days=3)
+    _create_countdown(client, headers, target_datetime=target.isoformat(), notification_offsets_minutes=[60])
+    assert notification_service.generate_for_user(db_session, user_id) == []
+
+
+def test_future_reminders_do_not_use_up_todays_quota(client, db_session):
+    headers = register_and_login(client)
+    user_id = _get_user_id(client, headers)
+    client.patch("/api/v1/notifications/preferences", json={"max_per_day": 1}, headers=headers)
+    _create_countdown(client, headers)  # two rows, both days away
+    client.post("/api/v1/habits", json={"title": "Read"}, headers=headers)
+    evening = datetime.now(timezone.utc).replace(hour=20, minute=0, second=0, microsecond=0)
+    assert len(notification_service.generate_for_user(db_session, user_id, now=evening)) == 1
+
+
+def test_stale_pending_notifications_expire(client, db_session):
+    headers = register_and_login(client)
+    user_id = _get_user_id(client, headers)
+    target = datetime.now(timezone.utc) + timedelta(minutes=30)
+    _create_countdown(client, headers, target_datetime=target.isoformat(), notification_offsets_minutes=[60])
+    client.post("/api/v1/notifications/refresh", headers=headers)
+    assert notification_service.expire_stale(db_session, user_id) == 0
+    assert notification_service.expire_stale(db_session, user_id, now=target + timedelta(days=2)) == 1
+    [row] = client.get("/api/v1/notifications", headers=headers).json()
+    assert row["status"] == "expired"
+    late = client.patch(f"/api/v1/notifications/{row['id']}", json={"status": "delivered"}, headers=headers)
+    assert late.status_code == 409
+
+
+def test_a_time_without_a_zone_is_rejected(client):
+    headers = register_and_login(client)
+    assert _create_countdown(client, headers, target_datetime="2030-01-01T10:00:00").status_code == 422
 
 
 def test_user_cannot_access_another_users_notifications(client):

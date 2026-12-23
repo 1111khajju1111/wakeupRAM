@@ -259,7 +259,7 @@ export interface NotificationItem {
   source_type: string | null;
   source_id: string | null;
   trigger_at: string;
-  status: "pending" | "delivered" | "dismissed" | "actioned";
+  status: "pending" | "delivered" | "dismissed" | "actioned" | "cancelled" | "expired";
   created_at: string;
   delivered_at: string | null;
   actioned_at: string | null;
@@ -285,3 +285,82 @@ export interface VoiceCall {
   recording_duration_seconds: number | null;
 }
 
+
+export type ReportReason = "harmful" | "inaccurate" | "offensive" | "privacy" | "other";
+
+export type MemoryCategory =
+  | "fact" | "preference" | "goal_context" | "habit_context" | "lesson" | "behavior_pattern" | "context";
+
+export interface Memory {
+  id: string;
+  category: MemoryCategory;
+  content: string;
+  source: "user_stated" | "conversation_extracted" | "ai_inferred";
+  confidence: number;
+  status: "active" | "archived" | "superseded";
+  created_at: string;
+}
+
+export interface WidgetPreferences {
+  show_water: boolean;
+  show_workout: boolean;
+  show_sleep: boolean;
+  show_insight: boolean;
+  show_sensitive_insight: boolean;
+  water_goal_ml: number | null;
+  workout_goal_minutes: number | null;
+  sleep_goal_minutes: number | null;
+}
+
+export interface VoiceSettings {
+  speech_language: "en" | "te" | "mixed";
+  reply_language: "auto" | "en" | "te" | "mixed";
+  speaking_speed: number;
+  speaking_volume: number;
+  music_app: string | null;
+  favourite_playlist: string | null;
+  weather_place: string | null;
+  backup_nicknames: boolean;
+  online_recognition: boolean;
+  history_enabled: boolean;
+  history_days: number;
+}
+
+/** What Ram did. Never holds the words, the contact or the message. */
+export interface VoiceCommand {
+  id: string;
+  intent: string;
+  risk: "LOW" | "MEDIUM" | "HIGH";
+  outcome: "done" | "opened" | "failed" | "cancelled" | "refused";
+  source: "wake" | "tap" | "typed";
+  speaker: "verified" | "unknown" | "not_enrolled" | "replayed" | "device_unlock" | "not_checked";
+  created_at: string;
+}
+
+export interface Weather {
+  place: string;
+  temperature_c: number;
+  condition: string;
+  today_min_c: number;
+  today_max_c: number;
+  rain_chance_percent: number | null;
+  tomorrow_min_c: number;
+  tomorrow_max_c: number;
+  tomorrow_rain_chance_percent: number | null;
+}
+
+/** What the user calls a person or an app. `target` is the name in the
+ * phone's contacts or the app's own name. */
+export interface Nickname {
+  kind: "contact" | "app";
+  nickname: string;
+  target: string;
+}
+
+export interface Insight {
+  key: string;
+  basis: "known" | "pattern";
+  observation: string;
+  suggestion: string;
+  confidence_percent: number | null;
+}

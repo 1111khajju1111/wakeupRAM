@@ -5,6 +5,7 @@ from sqlalchemy import nullslast, select
 from sqlalchemy.orm import Session
 
 from app.models.conversation import Conversation, Message
+from app.models.message_report import MessageReport
 
 
 class NotFoundError(Exception):
@@ -84,3 +85,30 @@ def append_message(
     db.commit()
     db.refresh(message)
     return message
+
+
+def delete_conversation(db: Session, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
+    db.delete(get_owned_conversation(db, user_id, conversation_id))
+    db.commit()
+
+
+def report_message(
+    db: Session, user_id: uuid.UUID, message_id: uuid.UUID, reason: str, details: str | None
+) -> MessageReport:
+    """Only the caller's own AI replies can be reported. Reporting again
+    updates the earlier report."""
+    owned = db.execute(
+        select(Message.id).where(Message.id == message_id, Message.user_id == user_id, Message.role == "assistant")
+    ).scalar_one_or_none()
+    if owned is None:
+        raise NotFoundError("Message not found")
+    report = db.execute(
+        select(MessageReport).where(MessageReport.user_id == user_id, MessageReport.message_id == message_id)
+    ).scalar_one_or_none()
+    if report is None:
+        report = MessageReport(user_id=user_id, message_id=message_id)
+        db.add(report)
+    report.reason, report.details = reason, details
+    db.commit()
+    db.refresh(report)
+    return report

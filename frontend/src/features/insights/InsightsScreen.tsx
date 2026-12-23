@@ -36,7 +36,6 @@ export function InsightsScreen() {
   const [feedbackGivenIds, setFeedbackGivenIds] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       const [habitList, predictionList, versions] = await Promise.all([
         habitsApi.list(true),
@@ -104,7 +103,7 @@ export function InsightsScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>

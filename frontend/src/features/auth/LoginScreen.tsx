@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../store/AuthContext";
-import { ApiError } from "../../services/apiClient";
+import { returnPath } from "../../app/routes";
+import { ApiError, NetworkError } from "../../services/apiClient";
 
 export function LoginScreen() {
   const { t } = useTranslation();
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -20,10 +22,16 @@ export function LoginScreen() {
     setIsSubmitting(true);
     try {
       await login(email, password);
-      navigate("/", { replace: true });
+      navigate(returnPath(location.state), { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError(t("auth.invalidCredentials"));
+      } else if (err instanceof ApiError && err.status === 403) {
+        setError(t("auth.verifyFirst"));
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(t("common.tooFast"));
+      } else if (err instanceof NetworkError) {
+        setError(t("common.offlineAction"));
       } else {
         setError(t("common.somethingWentWrong"));
       }
@@ -70,6 +78,8 @@ export function LoginScreen() {
         </button>
       </form>
 
+      <Link to="/forgot-password" className="auth-screen__switch">{t("account.forgotTitle")}</Link>
+      <br />
       <Link to="/register" className="auth-screen__switch">
         {t("auth.switchToRegister")}
       </Link>

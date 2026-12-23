@@ -13,6 +13,8 @@ from app.schemas.conversation import (
     MessageCreate,
     MessageExchange,
     MessageRead,
+    MessageReportCreate,
+    MessageReportRead,
 )
 from app.services import conversation_service
 
@@ -33,7 +35,7 @@ def create_conversation(
     db: Session = Depends(get_db),
 ) -> ConversationRead:
     return conversation_service.create_conversation(
-        db, current_user.id, mode=payload.mode, title=payload.title
+        db, current_user.id, mode=payload.mode, title=payload.title, language_override=payload.language
     )
 
 
@@ -69,3 +71,30 @@ def send_message(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
     return MessageExchange(user_message=user_message, assistant_message=assistant_message)
+
+
+@router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_conversation(
+    conversation_id: uuid.UUID, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> None:
+    try:
+        conversation_service.delete_conversation(db, current_user.id, conversation_id)
+    except conversation_service.NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/messages/{message_id}/report", response_model=MessageReportRead, status_code=status.HTTP_201_CREATED
+)
+def report_message(
+    message_id: uuid.UUID,
+    payload: MessageReportCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageReportRead:
+    try:
+        return conversation_service.report_message(
+            db, current_user.id, message_id, payload.reason, payload.details
+        )
+    except conversation_service.NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

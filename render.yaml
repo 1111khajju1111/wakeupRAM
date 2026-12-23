@@ -22,8 +22,6 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
-      - key: DEBUG
-        value: "false"
       # sync: false means "Render will prompt for this value in the
       # dashboard and never store/generate it here" — every one of these is
       # a secret or a per-environment value, never a literal in this file.
@@ -40,12 +38,30 @@ services:
       - key: REFRESH_TOKEN_EXPIRE_DAYS
         value: "30"
       - key: CORS_ALLOWED_ORIGINS
-        sync: false # set to the deployed Vercel frontend URL(s), comma-separated
+        sync: false # https://<vercel domain>,https://localhost (the second is the Android app)
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip # Render sits behind Cloudflare, which always overwrites it
       - key: RATE_LIMIT_DEFAULT
         value: 100/minute
-      - key: AI_PROVIDER
+      - key: RATE_LIMIT_AUTH
+        value: 10/minute
+      - key: RATE_LIMIT_EMAIL
+        value: 5/hour
+      - key: FRONTEND_BASE_URL
+        sync: false # https://<vercel domain>; emailed links point here
+      - key: EMAIL_PROVIDER
+        sync: false # resend | smtp | none
+      - key: EMAIL_FROM
         sync: false
-      - key: ANTHROPIC_API_KEY
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: SCHEDULER_INTERVAL_MINUTES
+        value: "5"
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
         sync: false
       - key: AI_MODEL_NAME
         sync: false
@@ -55,17 +71,9 @@ services:
         value: adaptive
       - key: AI_MEMORY_RETRIEVAL_LIMIT
         value: "20"
-      - key: STT_PROVIDER
-        sync: false
-      - key: STT_MODEL_NAME
-        sync: false
       - key: TTS_PROVIDER
-        sync: false
+        value: google
       - key: TTS_MODEL_NAME
         sync: false
       - key: GOOGLE_API_KEY
         sync: false
-      - key: BACKEND_BASE_URL
-        sync: false # set to this service's own Render URL once known
-      - key: FRONTEND_BASE_URL
-        sync: false # set to the deployed Vercel frontend URL

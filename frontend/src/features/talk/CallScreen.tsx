@@ -3,9 +3,14 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../store/AuthContext";
 import { callsApi, conversationsApi } from "../../services/domainApi";
+import { isAndroid } from "../../services/native";
 import {
+  beginVoiceCall,
   createSpeechRecognizer,
   isSpeechRecognitionSupported,
+  microphoneAccess,
+  openAppSettings,
+  requestMicrophone,
   speak,
   stopSpeaking,
   registerSpeechAudio,
@@ -16,14 +21,15 @@ import {
 } from "../../services/speech";
 import {
   isRecordingSupported,
-  saveRecordingLocally,
   startRecording,
   type ActiveRecording,
 } from "../../services/callRecorder";
 import type { VoiceCall } from "../../types/domain";
 import { CallGlyph, type GlyphPhase } from "./CallGlyph";
 
-type Screen = "setup" | "starting" | "active" | "ending" | "ended" | "error";
+// "microphone": explains why access is needed, before Android asks.
+// "blocked": Android won't ask again, or there is no microphone.
+type Screen = "setup" | "microphone" | "blocked" | "starting" | "active" | "ending" | "ended" | "error";
 // Sub-state of the call itself once active — drives both the glyph
 // animation and which controls make sense to show.
 type CallPhase = "idle" | "listening" | "processing" | "speaking";
@@ -37,9 +43,9 @@ function formatTimer(totalSeconds: number): string {
 /**
  * The phone-call-like voice experience (section 13): a setup screen with a
  * recording opt-in, then an active call with the glyph, timer, mic/speaker
- * controls, end call, and a visible recording indicator. STT/TTS run
- * through the browser Web Speech API (see services/speech.ts) with a
- * manual-text fallback when that API isn't available.
+ * controls, end call, and a visible recording indicator. Listening and
+ * speaking go through services/speech.ts (Android's recognizer in the app,
+ * Web Speech in a browser), with typing as the fallback for both.
  *
  * Every function in the listen -> transcribe -> reply -> listen-again loop
  * below takes the active VoiceCall as an explicit parameter rather than
@@ -64,6 +70,9 @@ export function CallScreen() {
   const [wantsRecording, setWantsRecording] = useState(false);
   const [isRecordingActive, setIsRecordingActive] = useState(false);
   const [savedRecordingReference, setSavedRecordingReference] = useState<string | null>(null);
+  const [recordingFailed, setRecordingFailed] = useState(false);
+  // Off when the user chose to type, so the microphone is never touched.
+  const [useVoice, setUseVoice] = useState(isSpeechRecognitionSupported);
   const [manualDraft, setManualDraft] = useState("");
   // A real (non-"no_speech") recognition failure — permission denied, no
   // network, no mic hardware, or unknown. Section 27: "voice failures must
@@ -90,13 +99,16 @@ export function CallScreen() {
   // single recognizer lifecycle, never rendered directly.
   const lastSpeechErrorRef = useRef<SpeechErrorReason | null>(null);
   const activeRecordingRef = useRef<ActiveRecording | null>(null);
-  const recordingStartedAtRef = useRef<Date | null>(null);
+  const releaseVoiceRef = useRef<(() => Promise<void>) | null>(null);
+  const callRef = useRef<VoiceCall | null>(null);
+  const isMountedRef = useRef(true);
   const isMicMutedRef = useRef(isMicMuted);
   const isSpeakerMutedRef = useRef(isSpeakerMuted);
   const screenRef = useRef(screen);
   // Breaks the startListening <-> handleFinalTranscript circular reference
   // without either depending on component state for correctness.
   const handleFinalTranscriptRef = useRef<(text: string, activeCall: VoiceCall) => void>(() => {});
+  const startListeningRef = useRef<(activeCall: VoiceCall) => void>(() => {});
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -115,7 +127,7 @@ export function CallScreen() {
   }, []);
 
   const language: CallLanguage = selectedLanguage;
-  const sttSupported = isSpeechRecognitionSupported();
+  const sttSupported = useVoice;
   const recordingSupported = isRecordingSupported();
 
   // ---- Call timer ----
@@ -174,7 +186,7 @@ export function CallScreen() {
             if (reason === "no_speech") {
               if (screenRef.current === "active" && !isMicMutedRef.current) {
                 window.setTimeout(() => {
-                  if (generation === recognizerGenerationRef.current) startListening(activeCall);
+                  if (generation === recognizerGenerationRef.current) startListeningRef.current(activeCall);
                 }, 60);
               } else {
                 setCallPhase("idle");
@@ -193,7 +205,7 @@ export function CallScreen() {
             // only if this is still the active generation.
             if (screenRef.current === "active" && !isMicMutedRef.current) {
               window.setTimeout(() => {
-                if (generation === recognizerGenerationRef.current) startListening(activeCall);
+                if (generation === recognizerGenerationRef.current) startListeningRef.current(activeCall);
               }, 60);
             }
           },
@@ -201,9 +213,8 @@ export function CallScreen() {
 
         recognizerRef.current = recognizer;
         recognizer.start();
-      } catch (error) {
+      } catch {
         recognizerRef.current = null;
-        console.error("Unable to start speech recognition", error);
         setSpeechErrorReason("audio_capture");
         setCallPhase("idle");
       }
@@ -236,8 +247,7 @@ export function CallScreen() {
         } else {
           setCallPhase("idle");
         }
-      } catch (error) {
-        console.error("Voice conversation turn failed", error);
+      } catch {
         setCallPhase("idle");
         if (screenRef.current === "active" && !isMicMutedRef.current) {
           setSpeechErrorReason("network");
@@ -249,18 +259,53 @@ export function CallScreen() {
 
   useEffect(() => {
     handleFinalTranscriptRef.current = handleFinalTranscript;
-  }, [handleFinalTranscript]);
+    startListeningRef.current = startListening;
+  }, [handleFinalTranscript, startListening]);
+
+  /** Lets go of the microphone, recorder and voice, whatever state they're in. */
+  const releaseAudio = useCallback(async () => {
+    stopListening();
+    stopSpeaking();
+    const recording = activeRecordingRef.current;
+    const release = releaseVoiceRef.current;
+    activeRecordingRef.current = null;
+    releaseVoiceRef.current = null;
+    const saved = await recording?.stop().catch(() => null);
+    await release?.().catch(() => undefined);
+    return saved ?? null;
+  }, [stopListening]);
 
   // ---- Starting the call ----
-  const startCall = useCallback(async () => {
+  const startCall = useCallback(async (withVoice: boolean) => {
+    const records = wantsRecording && withVoice;
+    setUseVoice(withVoice);
     setScreen("starting");
     screenRef.current = "starting";
     setSpeechErrorReason(null);
+    setRecordingFailed(false);
     stopListening();
     stopSpeaking();
     await unlockSpeechAudio();
     try {
-      const created = await callsApi.start({ language, recording_enabled: wantsRecording });
+      if (withVoice) {
+        releaseVoiceRef.current = await beginVoiceCall(() => {
+          // A phone call came in or the user left the app. Wait for a tap
+          // before listening again.
+          stopListening();
+          stopSpeaking();
+          if (screenRef.current !== "active") return;
+          setCallPhase("idle");
+          setSpeechErrorReason("interrupted");
+        });
+      }
+      const created = await callsApi.start({ language, recording_enabled: records });
+      callRef.current = created;
+      if (!isMountedRef.current) {
+        // The user left while the call was being set up.
+        await releaseAudio();
+        void callsApi.end(created.id, {}).catch(() => undefined);
+        return;
+      }
       setCall(created);
       setElapsedSeconds(0);
       // Keep the ref in sync immediately. React state effects run later, and
@@ -269,79 +314,85 @@ export function CallScreen() {
       screenRef.current = "active";
       setScreen("active");
 
-      if (wantsRecording && recordingSupported) {
+      if (records && recordingSupported && user) {
         try {
-          const recording = await startRecording();
-          activeRecordingRef.current = recording;
-          recordingStartedAtRef.current = new Date();
+          activeRecordingRef.current = await startRecording(user.id);
+          if (!isMountedRef.current) {
+            await releaseAudio();
+            return;
+          }
           setIsRecordingActive(true);
         } catch {
-          // Mic permission denied or otherwise unavailable for recording
-          // specifically — the call itself still proceeds. No fabricated
-          // "recording started" state.
-          setIsRecordingActive(false);
+          // The call goes on without it, and the user is told.
+          setRecordingFailed(true);
         }
       }
 
       setCallPhase("idle");
-      if (sttSupported) {
-        startListening(created);
-      }
+      if (withVoice) startListeningRef.current(created);
     } catch {
+      await releaseAudio();
       setScreen("error");
+      screenRef.current = "error";
     }
-  }, [language, wantsRecording, recordingSupported, sttSupported, startListening, stopListening]);
+  }, [language, wantsRecording, recordingSupported, user, stopListening, releaseAudio]);
+
+  /** The Start button. Android asks for the microphone only after the screen
+   * has said what it's for; a browser asks by itself. */
+  async function requestStart() {
+    if (!isAndroid()) return startCall(sttSupported);
+    const access = await microphoneAccess();
+    if (access === "granted") return startCall(true);
+    setScreen(access === "prompt" ? "microphone" : "blocked");
+  }
+
+  async function allowMicrophone() {
+    const access = await requestMicrophone();
+    if (access === "granted") return startCall(true);
+    setScreen(access === "prompt" ? "microphone" : "blocked");
+  }
 
   // ---- Ending the call ----
   const endCall = useCallback(async () => {
     if (!call) return;
     setScreen("ending");
     screenRef.current = "ending";
-    stopListening();
-    stopSpeaking();
-
-    let recordingReference: string | null = null;
-    let recordingDurationSeconds: number | null = null;
-    if (activeRecordingRef.current) {
-      try {
-        const { blob, mimeType } = await activeRecordingRef.current.stop();
-        const startedAt = recordingStartedAtRef.current ?? new Date();
-        recordingReference = await saveRecordingLocally(blob, mimeType, startedAt);
-        recordingDurationSeconds = Math.round((Date.now() - startedAt.getTime()) / 1000);
-        setSavedRecordingReference(recordingReference);
-      } catch {
-        // Stopping/saving failed — the call still ends cleanly; no
-        // recording metadata is reported rather than a fabricated one.
-      }
-      activeRecordingRef.current = null;
-    }
+    const wasRecording = activeRecordingRef.current !== null;
+    const saved = await releaseAudio();
+    setIsRecordingActive(false);
+    setSavedRecordingReference(saved?.reference ?? null);
+    if (wasRecording && !saved) setRecordingFailed(true);
 
     try {
-      const ended = await callsApi.end(call.id, {
-        ...(recordingReference ? { recording_local_reference: recordingReference } : {}),
-        ...(recordingDurationSeconds !== null ? { recording_duration_seconds: recordingDurationSeconds } : {}),
-      });
+      const ended = await callsApi.end(
+        call.id,
+        saved
+          ? { recording_local_reference: saved.reference, recording_duration_seconds: saved.durationSeconds }
+          : {},
+      );
       setCall(ended);
     } catch {
       // Even if reporting the end-of-call metadata fails, the call is over
       // from the user's perspective — show the ended screen regardless.
     }
     setScreen("ended");
-  }, [call, stopListening]);
+    screenRef.current = "ended";
+  }, [call, releaseAudio]);
 
   // Release mic/recognizer/speech on unmount regardless of how the screen
   // was left (navigating away mid-call, browser back button, etc.) — a
   // hot microphone left running after the user leaves the screen would be
   // exactly the kind of unclear recording state section 13 rules out.
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
-      recognizerRef.current?.stop();
-      stopSpeaking();
-      if (activeRecordingRef.current) {
-        void activeRecordingRef.current.stop();
-      }
+      isMountedRef.current = false;
+      const unfinished = screenRef.current === "active" ? callRef.current : null;
+      screenRef.current = "ended";
+      void releaseAudio();
+      if (unfinished) void callsApi.end(unfinished.id, {}).catch(() => undefined);
     };
-  }, []);
+  }, [releaseAudio]);
 
   function toggleMic() {
     const next = !isMicMutedRef.current;
@@ -400,7 +451,7 @@ export function CallScreen() {
 
   return (
     <main className="call-screen">
-      <audio ref={audioRef} aria-hidden="true" playsInline />
+      <audio ref={audioRef} aria-hidden="true" />
       {screen === "setup" && (
         <div className="call-screen__setup">
           <CallGlyph phase="idle" />
@@ -433,11 +484,30 @@ export function CallScreen() {
               {t("call.enableRecording")}
             </label>
           )}
-          <button type="button" className="call-screen__start-button" onClick={() => void startCall()}>
+          {wantsRecording && <p className="call-screen__note">{t("call.recordingNote")}</p>}
+          <button type="button" className="call-screen__start-button" onClick={() => void requestStart()}>
             {t("call.startCall")}
           </button>
           <button type="button" className="call-screen__cancel-link" onClick={() => navigate("/")}>
             {t("common.cancel")}
+          </button>
+        </div>
+      )}
+
+      {(screen === "microphone" || screen === "blocked") && (
+        <div className="call-screen__setup">
+          <CallGlyph phase="idle" />
+          <h1>{t("call.microphoneTitle")}</h1>
+          <p>{t(screen === "microphone" ? "call.microphoneWhy" : "call.microphoneBlocked")}</p>
+          <button
+            type="button"
+            className="call-screen__start-button"
+            onClick={() => void (screen === "microphone" ? allowMicrophone() : openAppSettings().then(() => setScreen("setup")))}
+          >
+            {t(screen === "microphone" ? "call.allowMicrophone" : "call.openSettings")}
+          </button>
+          <button type="button" className="call-screen__cancel-link" onClick={() => void startCall(false)}>
+            {t("call.typeInstead")}
           </button>
         </div>
       )}
@@ -452,7 +522,7 @@ export function CallScreen() {
       {screen === "error" && (
         <div className="call-screen__setup">
           <p className="empty-state empty-state--error">{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void startCall()}>
+          <button type="button" onClick={() => setScreen("setup")}>
             {t("common.retry")}
           </button>
         </div>
@@ -482,13 +552,18 @@ export function CallScreen() {
           {speechErrorReason && (
             <div className="call-screen__speech-error" role="alert">
               <p>{t(`call.speechError.${speechErrorReason}`)}</p>
-              {sttSupported && speechErrorReason !== "permission_denied" && speechErrorReason !== "audio_capture" && (
+              {speechErrorReason === "permission_denied" && isAndroid() && (
+                <button type="button" onClick={() => void openAppSettings()}>{t("call.openSettings")}</button>
+              )}
+              {sttSupported && speechErrorReason !== "permission_denied" && speechErrorReason !== "unavailable" && (
                 <button type="button" onClick={retryVoice}>
                   {t("call.tryVoiceAgain")}
                 </button>
               )}
             </div>
           )}
+
+          {recordingFailed && <p className="call-screen__note" role="status">{t("call.recordingFailed")}</p>}
 
           {(!sttSupported || speechErrorReason) && (
             <form onSubmit={handleManualSend} className="call-screen__manual-composer">
@@ -497,6 +572,7 @@ export function CallScreen() {
                 value={manualDraft}
                 onChange={(event) => setManualDraft(event.target.value)}
                 placeholder={t("talk.composerPlaceholder")}
+                aria-label={t("talk.composerPlaceholder")}
               />
               <button type="submit" disabled={!manualDraft.trim()}>
                 {t("talk.send")}
@@ -541,6 +617,7 @@ export function CallScreen() {
             {t("call.callDuration")}: {formatTimer(call.duration_seconds ?? elapsedSeconds)}
           </p>
           {savedRecordingReference && <p className="call-screen__summary">{t("call.recordingSaved")}</p>}
+          {recordingFailed && <p className="call-screen__summary">{t("call.recordingFailed")}</p>}
           <button type="button" className="call-screen__start-button" onClick={() => navigate("/")}>
             {t("nav.home")}
           </button>

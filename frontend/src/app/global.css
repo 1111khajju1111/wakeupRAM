@@ -1267,6 +1267,8 @@ button { border-radius: 0; }
 .progress-track { height:3px; margin-top:18px; background:var(--color-border); overflow:hidden; }
 .progress-track span { display:block; height:100%; background:var(--color-ink); transition:width 300ms ease; }
 
+.insight-panel { margin-top:14px; padding:16px; border:1px solid var(--color-border); background:var(--color-surface); }
+.insight-panel p { margin:12px 0 0; line-height:1.45; }
 .talk-panel { min-height:150px; padding:20px; display:flex; justify-content:space-between; align-items:end; background:var(--color-ink); color:var(--color-background); border-color:var(--color-ink); }
 .talk-panel .section-label,.talk-panel p { color:color-mix(in srgb,var(--color-background) 58%,transparent); }
 .talk-panel h2 { margin:28px 0 0; font-size:clamp(1.7rem,4vw,2.6rem); letter-spacing:-.04em; }
@@ -1329,3 +1331,70 @@ button { border-radius: 0; }
   .goal-list__item { flex-direction:column; }
   .goal-list__actions { flex-direction:row; }
 }
+
+
+/* ---- Shared panels: settings, memory, welcome, account, legal ---- */
+.panel-screen { max-width:640px; margin:0 auto; padding:28px 22px 48px; line-height:1.5; }
+.panel-screen h1 { margin:0 0 10px; font-size:clamp(2rem,6vw,3rem); letter-spacing:-.05em; line-height:1; }
+.panel-screen h2 { margin:36px 0 8px; padding-top:16px; border-top:1px solid var(--color-border); font-size:1.15rem; }
+.panel-screen h3 { margin:20px 0 8px; font-size:.9rem; }
+.panel-note,.panel-screen small,.field__hint { color:var(--color-inkMuted); font-size:.82rem; }
+.panel-form { display:grid; gap:12px; margin-top:12px; }
+.panel-form .field { margin:0; }
+.panel-form label:not(.check):not(.field__label) { display:grid; gap:4px; font-size:.875rem; color:var(--color-inkMuted); }
+.panel-form input:not([type="checkbox"]),.panel-form select { width:100%; min-height:48px; padding:10px 12px; border:1px solid var(--color-border); border-radius:2px; background:var(--color-surface); color:var(--color-ink); font-size:1rem; }
+.check { display:flex; gap:12px; align-items:center; min-height:44px; }
+.check input { width:20px; height:20px; flex:none; accent-color:var(--color-ink); }
+.panel-list { list-style:none; margin:12px 0 0; padding:0; display:grid; gap:8px; }
+.panel-list li { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:14px 16px; border:1px solid var(--color-border); background:var(--color-surface); }
+.panel-list p { margin:0 0 4px; overflow-wrap:anywhere; }
+.panel-list small { display:block; }
+.panel-list audio { width:100%; margin-top:8px; }
+.panel-list li > div { min-width:0; flex:1; }
+.button,.panel-screen button[type="submit"] { min-height:48px; width:100%; padding:12px; border:1px solid var(--color-ink); border-radius:2px; background:var(--color-ink); color:var(--color-background); cursor:pointer; }
+.button-small { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border:1px solid var(--color-border); border-radius:2px; background:transparent; color:var(--color-ink); font-size:.85rem; text-decoration:none; cursor:pointer; }
+.button-small--danger { border-color:var(--color-danger); color:var(--color-danger); }
+button[type="submit"].button--danger { background:var(--color-danger); border-color:var(--color-danger); color:#fff; }
+.button-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.segmented { display:flex; flex-wrap:wrap; border:1px solid var(--color-border); margin:8px 0 16px; }
+.segmented button { flex:1; min-height:46px; border:0; background:transparent; color:var(--color-ink); cursor:pointer; }
+.segmented button[aria-pressed="true"] { background:var(--color-ink); color:var(--color-background); }
+.callout { margin:16px 0; padding:16px; border:1px solid var(--color-ink); background:var(--color-surface); }
+.callout p { margin:6px 0 12px; font-size:.9rem; }
+.welcome { padding-top:calc(48px + env(safe-area-inset-top)); }
+.legal-screen { max-width:680px; margin:0 auto; padding:40px 22px calc(60px + env(safe-area-inset-bottom)); line-height:1.6; }
+.legal-screen h1 { font-size:2.4rem; letter-spacing:-.04em; margin:0; }
+.legal-screen h2 { margin:32px 0 6px; font-size:1.1rem; }
+.auth-screen a,.legal-screen a,.panel-screen a:not(.button-small) { color:var(--color-ink); }
+.legal-screen__date { color:var(--color-inkMuted); font-size:.85rem; }
+.toast { position:fixed; left:16px; right:16px; bottom:calc(100px + env(safe-area-inset-bottom)); z-index:50; max-width:520px; margin:0 auto; padding:14px 16px; background:var(--color-ink); color:var(--color-background); font-size:.9rem; }
+.talk-screen__bar { display:flex; gap:8px; margin-top:10px; }
+.talk-screen__bar select { flex:1; min-width:0; min-height:44px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-ink); padding:0 10px; }
+.talk-screen__thinking { color:var(--color-inkMuted); font-size:.85rem; }
+.talk-bubble { white-space:pre-wrap; overflow-wrap:anywhere; }
+.report { display:block; margin-top:8px; padding:6px 0; border:0; background:transparent; color:var(--color-inkMuted); font-size:.75rem; text-decoration:underline; cursor:pointer; }
+small.report { text-decoration:none; cursor:default; }
+.report-reasons { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.report-reasons > small { width:100%; }
+.countdowns-screen__item--focused { border-color:var(--color-ink); outline:1px solid var(--color-ink); }
+.profile-chip { text-decoration:none; }
+[hidden] { display:none !important; }
+:focus-visible { outline:2px solid var(--color-ink); outline-offset:2px; }
+
+/* Android 15+ draws under the status and navigation bars. Capacitor fills
+   --safe-area-inset-* on WebViews that report env() as zero. */
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+.app-header { box-sizing:content-box; padding-top:var(--safe-top); }
+.bottom-nav { bottom:calc(8px + var(--safe-bottom)); }
+.app-shell__content { padding-bottom:calc(96px + var(--safe-bottom)); }
+.auth-screen { padding-top:calc(40px + var(--safe-top)); padding-bottom:calc(40px + var(--safe-bottom)); }
+.talk-screen { height:calc(100dvh - 68px - 96px - var(--safe-top) - var(--safe-bottom)); }
+
+/* Comfortable touch targets */
+.icon-button,.profile-chip { width:44px; height:44px; }
+.task-list__actions button,.habit-list__item button,.health-screen__quick-actions button,.notifications-screen__item-actions button,.countdowns-screen__item-actions button { min-height:44px; }
+.task-list__actions { flex-wrap:wrap; justify-content:flex-end; }
+@media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }

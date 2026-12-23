@@ -22,10 +22,12 @@ from app.ai.provider import AIProvider, AIProviderUnavailable
 from app.ai.providers_deterministic import DeterministicProvider
 from app.ai.providers_groq import GroqProvider
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.models.conversation import Message
 from app.services import conversation_service, memory_service
 
 settings = get_settings()
+logger = get_logger(__name__)
 
 FALLBACK_MESSAGE = (
     "I couldn't reach the AI service just now, so I can't respond properly to "
@@ -76,14 +78,16 @@ def handle_user_message(
     effective_language = conversation.language_override or preferred_language
     prompt_language = "te" if effective_language in ("te", "mixed") else "en"
 
-    memories = memory_service.retrieve_for_prompt(db, user_id, settings.AI_MEMORY_RETRIEVAL_LIMIT)
+    memories = memory_service.retrieve_for_prompt(
+        db, user_id, settings.AI_MEMORY_RETRIEVAL_LIMIT, about=user_message_content
+    )
     memory_context = build_memory_context(memories)
     system_prompt = build_system_prompt(
         mode=conversation.mode, preferred_language=prompt_language, memory_context=memory_context
     )
 
     history_messages = conversation_service.list_messages(db, user_id, conversation_id)
-    history = [{"role": m.role, "content": m.content} for m in history_messages]
+    history = [{"role": m.role, "content": m.content} for m in history_messages if not m.is_fallback]
 
     provider = get_provider()
 
@@ -91,7 +95,8 @@ def handle_user_message(
         ai_response = provider.generate(
             system_prompt=system_prompt, history=history, max_tokens=settings.AI_MAX_TOKENS
         )
-    except AIProviderUnavailable:
+    except AIProviderUnavailable as exc:
+        logger.warning("ai_provider_unavailable", extra={"reason": str(exc)[:200]})
         assistant_message = conversation_service.append_message(
             db, user_id, conversation_id, role="assistant", content=FALLBACK_MESSAGE, is_fallback=True
         )

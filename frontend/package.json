@@ -1,7 +1,7 @@
 {
   "name": "wake-up-ram-frontend",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,42 +9,46 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
-    "cap:sync": "cap sync android",
-    "cap:open": "cap open android"
+    "cap:open": "cap open android",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc -b",
+    "check:android": "node scripts/check-android-contracts.mjs",
+    "voice:models": "node scripts/fetch-voice-models.mjs",
+    "android:sync": "npm run build && cap sync android"
   },
   "dependencies": {
-    "@capacitor/android": "^6.1.2",
-    "@capacitor/app": "^6.0.1",
-    "@capacitor/core": "^6.1.2",
-    "@capacitor/filesystem": "^6.0.1",
-    "@capacitor/local-notifications": "^6.1.0",
-    "@capacitor/preferences": "^6.0.2",
-    "i18next": "^23.15.1",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/preferences": "^8.0.1",
+    "i18next": "^26.7.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-i18next": "^15.0.2",
-    "react-router-dom": "^6.26.2"
+    "react-i18next": "^16.0.0",
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
-    "@capacitor/cli": "^6.1.2",
-    "@eslint/js": "^9.10.0",
+    "@capacitor/cli": "^8.7.1",
+    "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^6.5.0",
     "@testing-library/react": "^16.0.1",
     "@testing-library/user-event": "^14.5.2",
     "@types/react": "^18.3.5",
     "@types/react-dom": "^18.3.0",
-    "@vitejs/plugin-react": "^4.3.1",
-    "eslint": "^9.10.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "eslint": "^9.39.5",
     "eslint-plugin-react": "^7.35.2",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.4.11",
-    "jsdom": "^25.0.0",
-    "typescript": "^5.5.4",
-    "typescript-eslint": "^8.5.0",
-    "vite": "^5.4.6",
-    "vitest": "^2.1.1"
+    "jsdom": "^27.0.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
   },
-  "allowScripts": {
-    "esbuild@0.21.5": true
+  "engines": {
+    "node": ">=22.0.0"
   }
 }

@@ -1,78 +1,141 @@
 /**
- * Bridges the backend's already-computed Notification rows (see
- * app/services/notification_service.py — scheduled/contextual/behavioral/
- * deadline/habit-intervention, deduped and rate-limited server-side) to a
- * real OS-level Android notification via @capacitor/local-notifications.
+ * Mirrors the backend's notifications into Android's tray.
  *
- * Deliberately thin: all the actual "should this notification exist, and
- * is it worth showing" logic already lives server-side in
- * notification_service.py. This module's only job is presentation on the
- * device — never duplicate the eligibility/dedup/quiet-hours logic here.
- *
- * On web (Capacitor.isNativePlatform() === false), every function is a
- * documented no-op rather than silently failing or throwing — the app must
- * keep working in a browser during development without a notification
- * permission prompt appearing where there's no OS notification tray to use
- * it for.
+ * The backend alone decides what exists and when it fires (quiet hours, daily
+ * cap, de-duplication). This module makes the phone match that list:
+ *  - due later  -> handed to Android's alarm scheduler, so it fires with the
+ *                  app closed or offline; the plugin restores it after reboot;
+ *  - already due -> shown now, and reported as delivered so it shows once;
+ *  - anything scheduled here that the backend no longer lists (countdown
+ *    deleted, moved or paused, other account) -> cancelled.
  */
-import { Capacitor } from "@capacitor/core";
-import { LocalNotifications } from "@capacitor/local-notifications";
+import {
+  LocalNotifications,
+  type ActionPerformed,
+  type LocalNotificationSchema,
+} from "@capacitor/local-notifications";
 import type { NotificationItem } from "../types/domain";
+import { notificationsApi } from "./domainApi";
+import { isAndroid } from "./native";
 
-export type PermissionState = "granted" | "denied" | "prompt" | "unsupported";
+export type NotificationPermission = "granted" | "denied" | "prompt" | "unsupported";
 
-export async function ensureNotificationPermission(): Promise<PermissionState> {
-  if (!Capacitor.isNativePlatform()) return "unsupported";
+const CHANNEL_ID = "reminders";
+/** Android caps pending alarms per app at 500. */
+const MAX_SCHEDULED = 100;
 
-  const current = await LocalNotifications.checkPermissions();
-  if (current.display === "granted") return "granted";
-  if (current.display === "denied") return "denied";
-
-  const requested = await LocalNotifications.requestPermissions();
-  return requested.display === "granted" ? "granted" : "denied";
+export async function notificationPermission(): Promise<NotificationPermission> {
+  if (!isAndroid()) return "unsupported";
+  const { display } = await LocalNotifications.checkPermissions();
+  return display === "granted" || display === "denied" ? display : "prompt";
 }
 
-/**
- * A stable positive 32-bit int ID, required by the local-notifications
- * plugin, derived deterministically from the backend's UUID string —
- * scheduling the same backend Notification twice (e.g. after a refetch)
- * lands on the same native notification ID and simply replaces it rather
- * than duplicating it in the tray.
- */
-function stableNotificationId(backendId: string): number {
+/** Call from a user action that explains why. */
+export async function requestNotificationPermission(): Promise<NotificationPermission> {
+  if (!isAndroid()) return "unsupported";
+  const { display } = await LocalNotifications.requestPermissions();
+  if (display !== "granted") return "denied";
+  await syncNotifications();
+  return "granted";
+}
+
+/** Android wants a 32-bit int. Derived from the backend id, so the same
+ * notification always replaces itself instead of appearing twice. */
+export function nativeId(backendId: string): number {
   let hash = 0;
-  for (let i = 0; i < backendId.length; i += 1) {
-    hash = (hash * 31 + backendId.charCodeAt(i)) | 0;
+  for (let i = 0; i < backendId.length; i += 1) hash = (hash * 31 + backendId.charCodeAt(i)) | 0;
+  return hash & 0x7fffffff || 1;
+}
+
+export function routeFor(sourceType: string | null, sourceId: string | null): string {
+  if (sourceType === "countdown") return sourceId ? `/countdowns?focus=${sourceId}` : "/countdowns";
+  if (sourceType === "habit") return "/habits";
+  if (sourceType === "smoking_pattern") return "/smoking";
+  return "/notifications";
+}
+
+let running: Promise<void> | null = null;
+let again = false;
+
+/** Safe to call often: overlapping calls collapse into one follow-up run. */
+export function syncNotifications(): Promise<void> {
+  if (!isAndroid()) return Promise.resolve();
+  if (running) {
+    again = true;
+    return running;
   }
-  // `| 0` above coerces hash into the full 32-bit signed range, which
-  // includes -2147483648 (Int32.MIN) — and Math.abs(-2147483648) is
-  // 2147483648, one past Int32.MAX, the actual valid range for a native
-  // Android notification ID. Bitwise-AND with the max value instead of a
-  // plain Math.abs keeps the result inside range for every possible hash,
-  // including that one edge case.
-  return (Math.abs(hash) & 0x7fffffff) || 1;
-}
-
-export async function scheduleNativeNotification(record: NotificationItem): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-
-  const permission = await ensureNotificationPermission();
-  if (permission !== "granted") return;
-
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        id: stableNotificationId(record.id),
-        title: record.title,
-        body: record.body,
-        schedule: { at: new Date(record.trigger_at) },
-        channelId: "default",
-      },
-    ],
+  running = (async () => {
+    do {
+      again = false;
+      await syncOnce();
+    } while (again);
+  })().finally(() => {
+    running = null;
   });
+  return running;
 }
 
-export async function cancelNativeNotification(backendId: string): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-  await LocalNotifications.cancel({ notifications: [{ id: stableNotificationId(backendId) }] });
+async function syncOnce(): Promise<void> {
+  if ((await notificationPermission()) !== "granted") return;
+  await LocalNotifications.createChannel({
+    id: CHANNEL_ID,
+    name: "Reminders",
+    description: "Countdowns, habits and patterns",
+    importance: 4,
+  });
+
+  await notificationsApi.refresh();
+  const pending = await notificationsApi.list("pending");
+  const now = Date.now();
+  const due = pending.filter((item) => Date.parse(item.trigger_at) <= now);
+  const upcoming = pending
+    .filter((item) => Date.parse(item.trigger_at) > now)
+    .sort((a, b) => Date.parse(a.trigger_at) - Date.parse(b.trigger_at))
+    .slice(0, MAX_SCHEDULED);
+
+  const wanted = new Set(upcoming.map((item) => nativeId(item.id)));
+  const { notifications: scheduled } = await LocalNotifications.getPending();
+  const obsolete = scheduled.filter((item) => !wanted.has(item.id));
+  if (obsolete.length) {
+    await LocalNotifications.cancel({ notifications: obsolete.map(({ id }) => ({ id })) });
+  }
+
+  const all = [...due, ...upcoming];
+  if (all.length) await LocalNotifications.schedule({ notifications: all.map((item) => toNative(item, now)) });
+  await Promise.allSettled(due.map((item) => notificationsApi.updateStatus(item.id, "delivered")));
+}
+
+function toNative(item: NotificationItem, now: number): LocalNotificationSchema {
+  const at = Date.parse(item.trigger_at);
+  return {
+    id: nativeId(item.id),
+    title: item.title,
+    body: item.body,
+    channelId: CHANNEL_ID,
+    // No `schedule` means show immediately.
+    ...(at > now ? { schedule: { at: new Date(at), allowWhileIdle: true } } : {}),
+    extra: { notificationId: item.id, route: routeFor(item.source_type, item.source_id) },
+  };
+}
+
+/** On sign-out: nothing of this account may fire or stay visible. */
+export async function clearNativeNotifications(): Promise<void> {
+  if (!isAndroid()) return;
+  const { notifications } = await LocalNotifications.getPending();
+  if (notifications.length) {
+    await LocalNotifications.cancel({ notifications: notifications.map(({ id }) => ({ id })) });
+  }
+  await LocalNotifications.removeAllDeliveredNotifications();
+}
+
+/** Runs `navigate` when the user taps a notification. Returns a cleanup. */
+export function onNotificationTap(navigate: (route: string) => void): () => void {
+  if (!isAndroid()) return () => {};
+  const handle = LocalNotifications.addListener("localNotificationActionPerformed", (event: ActionPerformed) => {
+    if (event.actionId !== "tap") return;
+    const extra = event.notification.extra as { notificationId?: string; route?: string } | undefined;
+    if (extra?.notificationId) void notificationsApi.updateStatus(extra.notificationId, "actioned").catch(() => {});
+    navigate(extra?.route ?? "/notifications");
+  });
+  return () => void handle.then((listener) => listener.remove());
 }

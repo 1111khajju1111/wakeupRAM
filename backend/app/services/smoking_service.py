@@ -34,6 +34,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import zone_for_user
 from app.models.smoking import SmokingEvent
 from app.schemas.smoking import SmokingEventCreate, SmokingEventUpdate
 from app.services import memory_service
@@ -203,10 +204,13 @@ def detect_patterns(db: Session, user_id: uuid.UUID) -> list[dict]:
     if len(smoked_events) < PATTERN_MIN_OCCURRENCES:
         return []
 
+    # Buckets are the user's morning/evening, not UTC's.
+    tz = zone_for_user(db, user_id)
+    buckets = {e.id: _time_of_day_bucket(_as_aware_utc(e.occurred_at).astimezone(tz)) for e in smoked_events}
     trigger_counts: Counter[str] = Counter(_normalized_trigger(e.trigger) for e in smoked_events)
-    time_bucket_counts: Counter[str] = Counter(_time_of_day_bucket(e.occurred_at) for e in smoked_events)
+    time_bucket_counts: Counter[str] = Counter(buckets.values())
     combo_counts: Counter[tuple[str, str]] = Counter(
-        (_normalized_trigger(e.trigger), _time_of_day_bucket(e.occurred_at)) for e in smoked_events
+        (_normalized_trigger(e.trigger), buckets[e.id]) for e in smoked_events
     )
 
     patterns: list[dict] = []

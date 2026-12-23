@@ -2,8 +2,10 @@ import uuid
 from datetime import date, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import local_today
 from app.models.habit import Habit, HabitLog
 from app.schemas.habit import HabitCreate, HabitLogCreate, HabitUpdate
 
@@ -57,10 +59,12 @@ def delete_habit(db: Session, user_id: uuid.UUID, habit_id: uuid.UUID) -> None:
 
 
 def log_habit_completion(
-    db: Session, user_id: uuid.UUID, habit_id: uuid.UUID, payload: HabitLogCreate
+    db: Session, user_id: uuid.UUID, habit_id: uuid.UUID, payload: HabitLogCreate, *, keep_existing: bool = False
 ) -> HabitLog:
+    """`keep_existing`: leave an earlier log (and its note) alone instead of
+    overwriting the note; used by the widget, which has no note field."""
     habit = _get_owned_habit(db, user_id, habit_id)
-    completed_on = payload.completed_on or date.today()
+    completed_on = payload.completed_on or local_today(db, user_id)
 
     # Idempotent: logging the same day twice updates the note rather than
     # creating a duplicate completion, so a double-tap can't inflate a streak.
@@ -68,6 +72,8 @@ def log_habit_completion(
         select(HabitLog).where(HabitLog.habit_id == habit.id, HabitLog.completed_on == completed_on)
     ).scalar_one_or_none()
 
+    if existing and keep_existing:
+        return existing
     if existing:
         existing.notes = payload.notes
         db.add(existing)
@@ -77,7 +83,14 @@ def log_habit_completion(
 
     log = HabitLog(habit_id=habit.id, user_id=user_id, completed_on=completed_on, notes=payload.notes)
     db.add(log)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # A simultaneous tap (app and widget) inserted today's row first.
+        db.rollback()
+        return db.execute(
+            select(HabitLog).where(HabitLog.habit_id == habit_id, HabitLog.completed_on == completed_on)
+        ).scalar_one()
     db.refresh(log)
     return log
 
@@ -97,7 +110,9 @@ def is_due_today(habit: Habit, today: date) -> bool:
 
 def calculate_current_streak(db: Session, habit: Habit, today: date) -> int:
     """Counts consecutive due-days (working backward from today) that have a
-    completion log. Stops at the first due-day with no log."""
+    completion log. Stops at the first due-day with no log, except that today
+    is still in progress: a habit not logged yet today keeps the streak it had
+    at the end of yesterday instead of showing 0 every morning."""
     logged_dates = set(
         db.execute(select(HabitLog.completed_on).where(HabitLog.habit_id == habit.id)).scalars()
     )
@@ -110,7 +125,7 @@ def calculate_current_streak(db: Session, habit: Habit, today: date) -> int:
         if is_due_today(habit, cursor):
             if cursor in logged_dates:
                 streak += 1
-            else:
+            elif cursor != today:
                 break
         cursor -= timedelta(days=1)
 

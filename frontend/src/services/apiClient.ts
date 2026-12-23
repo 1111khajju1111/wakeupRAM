@@ -1,107 +1,121 @@
 /**
- * Thin fetch wrapper. The backend base URL is configuration-driven
- * (VITE_API_BASE_URL) — never hardcoded — so the same build works against
- * local dev, a staging Render deployment, or production.
+ * Fetch wrapper: base URL, bearer token, one refresh-and-retry on 401.
+ *
+ * Refresh tokens are single-use, so concurrent 401s must share one refresh
+ * call. And only the server's refusal ends a session: a dropped connection
+ * while refreshing must not sign anyone out.
  */
-import { getAuthTokens, setAuthTokens, clearAuthTokens } from "./tokenStorage";
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+import { API_BASE_URL } from "./config";
+import { DATA_CHANGED, emit, SESSION_ENDED } from "./events";
+import { clearAuthTokens, getAuthTokens, setAuthTokens } from "./tokenStorage";
 
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
     super(message);
+    this.name = "ApiError";
     this.status = status;
   }
 }
 
-interface RequestOptions extends RequestInit {
-  auth?: boolean; // attach Authorization header
+/** The server couldn't be reached at all. */
+export class NetworkError extends Error {
+  constructor() {
+    super("Network request failed");
+    this.name = "NetworkError";
+  }
 }
 
-async function request<T>(path: string, options: RequestOptions = {}, isRetry = false): Promise<T> {
-  const { auth = true, headers, ...rest } = options;
+interface RequestOptions extends Omit<RequestInit, "body" | "method"> {
+  auth?: boolean;
+}
 
-  const finalHeaders = new Headers(headers);
-  finalHeaders.set("Content-Type", "application/json");
-
-  if (auth) {
-    const tokens = await getAuthTokens();
-    if (tokens?.accessToken) {
-      finalHeaders.set("Authorization", `Bearer ${tokens.accessToken}`);
-    }
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${API_BASE_URL}${path}`, init);
+  } catch {
+    throw new NetworkError();
   }
+}
 
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...rest, headers: finalHeaders });
+async function authorizedFetch(
+  method: string,
+  path: string,
+  body: unknown,
+  { auth = true, headers, ...rest }: RequestOptions,
+): Promise<Response> {
+  const binary = body instanceof Blob;
+  const attempt = async (): Promise<[Response, string | undefined]> => {
+    const finalHeaders = new Headers(headers);
+    if (body !== undefined) finalHeaders.set("Content-Type", binary ? body.type : "application/json");
+    const token = auth ? (await getAuthTokens())?.accessToken : undefined;
+    if (token) finalHeaders.set("Authorization", `Bearer ${token}`);
+    const response = await send(path, {
+      ...rest,
+      method,
+      headers: finalHeaders,
+      body: body === undefined || binary ? body : JSON.stringify(body),
+    });
+    return [response, token];
+  };
 
-  // isRetry guards against infinite recursion: if the refreshed token still
-  // comes back 401 (e.g. the account was deactivated server-side), we must
-  // not keep calling tryRefreshToken() forever — retry exactly once.
-  if (response.status === 401 && auth && !isRetry) {
-    const refreshed = await tryRefreshToken();
-    if (refreshed) {
-      return request<T>(path, options, true);
-    }
-    await clearAuthTokens();
+  let [response, usedToken] = await attempt();
+  if (response.status === 401 && auth && usedToken && (await refreshSession(usedToken))) {
+    [response, usedToken] = await attempt();
   }
 
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, body.detail ?? "Request failed");
+    const payload = await response.json().catch(() => ({}));
+    const detail = typeof payload.detail === "string" ? payload.detail : "Request failed";
+    throw new ApiError(response.status, detail);
   }
-
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  if (method !== "GET" && auth) emit(DATA_CHANGED, path);
+  return response;
 }
 
-async function tryRefreshToken(): Promise<boolean> {
-  const tokens = await getAuthTokens();
-  if (!tokens?.refreshToken) return false;
+let refreshing: Promise<boolean> | null = null;
 
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+/** True when there is a newer access token to retry with. */
+function refreshSession(rejectedToken: string): Promise<boolean> {
+  refreshing ??= (async () => {
+    const tokens = await getAuthTokens();
+    if (!tokens) return false;
+    if (tokens.accessToken !== rejectedToken) return true; // already refreshed meanwhile
+
+    const response = await send("/api/v1/auth/refresh", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: tokens.refreshToken }),
     });
-    if (!response.ok) return false;
+    if (response.status === 401) {
+      await clearAuthTokens();
+      emit(SESSION_ENDED);
+      return false;
+    }
+    if (!response.ok) throw new ApiError(response.status, "Request failed");
     const body = await response.json();
     await setAuthTokens({ accessToken: body.access_token, refreshToken: body.refresh_token });
     return true;
-  } catch {
-    return false;
-  }
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function json<T>(response: Promise<Response>): Promise<T> {
+  const settled = await response;
+  return settled.status === 204 ? (undefined as T) : ((await settled.json()) as T);
 }
 
 export const apiClient = {
-  get: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: "GET" }),
-  post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
-    request<T>(path, { ...options, method: "POST", body: body ? JSON.stringify(body) : undefined }),
-  patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
-    request<T>(path, { ...options, method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
-  delete: <T>(path: string, options?: RequestOptions) => request<T>(path, { ...options, method: "DELETE" }),
-  blob: async (path: string, options: RequestOptions = {}, isRetry = false): Promise<Blob> => {
-    const { auth = true, headers, ...rest } = options;
-    const finalHeaders = new Headers(headers);
-
-    if (auth) {
-      const tokens = await getAuthTokens();
-      if (tokens?.accessToken) finalHeaders.set("Authorization", `Bearer ${tokens.accessToken}`);
-    }
-
-    const response = await fetch(`${API_BASE_URL}${path}`, { ...rest, headers: finalHeaders });
-
-    if (response.status === 401 && auth && !isRetry) {
-      const refreshed = await tryRefreshToken();
-      if (refreshed) return apiClient.blob(path, options, true);
-      await clearAuthTokens();
-    }
-
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new ApiError(response.status, body.detail ?? "Request failed");
-    }
-
-    return response.blob();
-  },
+  get: <T>(path: string, options: RequestOptions = {}) =>
+    json<T>(authorizedFetch("GET", path, undefined, options)),
+  post: <T>(path: string, body?: unknown, options: RequestOptions = {}) =>
+    json<T>(authorizedFetch("POST", path, body, options)),
+  patch: <T>(path: string, body?: unknown, options: RequestOptions = {}) =>
+    json<T>(authorizedFetch("PATCH", path, body, options)),
+  delete: <T>(path: string, options: RequestOptions = {}) =>
+    json<T>(authorizedFetch("DELETE", path, undefined, options)),
+  postForBlob: async (path: string, body: unknown, options: RequestOptions = {}): Promise<Blob> =>
+    (await authorizedFetch("POST", path, body, options)).blob(),
 };

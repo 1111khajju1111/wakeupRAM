@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis is 0: WorkManager owns the refresh schedule. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_habits_description"
+    android:initialLayout="@layout/widget_message"
+    android:minWidth="180dp"
+    android:minHeight="180dp"
+    android:minResizeWidth="160dp"
+    android:minResizeHeight="104dp"
+    android:previewImage="@drawable/widget_preview_habits"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="3"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

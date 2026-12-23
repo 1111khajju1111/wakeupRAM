@@ -14,7 +14,9 @@ from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 # than every domain deciding its own notification policy independently.
 
 NOTIFICATION_TYPES = ("scheduled", "contextual", "behavioral", "deadline", "habit_intervention")
-NOTIFICATION_STATUSES = ("pending", "delivered", "dismissed", "actioned")
+# cancelled: its countdown was edited, paused or deleted before it fired.
+# expired: never shown within NOTIFICATION_EXPIRE_HOURS of its trigger time.
+NOTIFICATION_STATUSES = ("pending", "delivered", "dismissed", "actioned", "cancelled", "expired")
 
 DEFAULT_ENABLED_TYPES = {t: True for t in NOTIFICATION_TYPES}
 DEFAULT_MAX_PER_DAY = 6
@@ -28,7 +30,7 @@ class NotificationPreference(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
-    # Hour-of-day (0-23), server/local time as configured by the user. Both
+    # Hour-of-day (0-23), in the timezone of the user's profile. Both
     # null means no quiet hours are configured. Wraps past midnight when
     # start > end (e.g. 22 -> 7), handled in notification_service.
     quiet_hours_start_hour: Mapped[int | None] = mapped_column(Integer, nullable=True)

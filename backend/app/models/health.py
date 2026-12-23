@@ -45,12 +45,15 @@ class DietLog(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 class WaterLog(Base, UUIDPrimaryKeyMixin):
     __tablename__ = "water_logs"
+    __table_args__ = (UniqueConstraint("user_id", "client_request_id", name="uq_water_logs_user_request"),)
 
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
 
     amount_ml: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Set by the widget's quick-add so a retried request can't log twice.
+    client_request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     logged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
 
     def __repr__(self) -> str:  # pragma: no cover

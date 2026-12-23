@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { ConfirmButton } from "../../app/ConfirmButton";
 import { tasksApi } from "../../services/domainApi";
+import { localIsoDate } from "../../services/dates";
 import type { Task } from "../../types/domain";
 
 type LoadState = "loading" | "loaded" | "error";
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function TodayScreen() {
   const { t } = useTranslation();
@@ -20,9 +18,8 @@ export function TodayScreen() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
-      const data = await tasksApi.list({ due_date: todayIso() });
+      const data = await tasksApi.list({ due_date: localIsoDate() });
       setTasks(data);
       setLoadState("loaded");
     } catch {
@@ -42,14 +39,13 @@ export function TodayScreen() {
       await tasksApi.create({
         title: newTitle.trim(),
         description: newDescription.trim() || undefined,
-        due_date: todayIso(),
+        due_date: localIsoDate(),
         is_daily_mission: makeMission,
       });
       setNewTitle("");
       setNewDescription("");
       setMakeMission(false);
       await load();
-      window.dispatchEvent(new Event("wakeupram:today-changed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -61,7 +57,6 @@ export function TodayScreen() {
     );
     try {
       await tasksApi.logAction(taskId, action);
-      window.dispatchEvent(new Event("wakeupram:today-changed"));
     } catch {
       await load();
     }
@@ -80,10 +75,14 @@ export function TodayScreen() {
               : item
         )
       );
-      window.dispatchEvent(new Event("wakeupram:today-changed"));
     } finally {
       setUpdatingId(null);
     }
+  }
+
+  async function handleRemove(taskId: string) {
+    await tasksApi.remove(taskId);
+    setTasks((prev) => prev.filter((task) => task.id !== taskId));
   }
 
   return (
@@ -93,7 +92,7 @@ export function TodayScreen() {
           <span className="section-label">01 / TODAY</span>
           <h1>{t("nav.today")}</h1>
         </div>
-        <span className="today-screen__date">{todayIso()}</span>
+        <span className="today-screen__date">{localIsoDate()}</span>
       </div>
 
       <form onSubmit={handleCreate} className="today-screen__new-task">
@@ -129,7 +128,7 @@ export function TodayScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>
@@ -166,6 +165,7 @@ export function TodayScreen() {
                     </button>
                   </>
                 )}
+                <ConfirmButton label={t("common.delete")} onConfirm={() => handleRemove(task.id)} />
               </div>
             </li>
           ))}

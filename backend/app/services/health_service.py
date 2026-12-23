@@ -4,16 +4,17 @@ Health domain service: diet, water, sleep, workout, and mood logging.
 Consistent with the rest of the app: every read/write is scoped by user_id at
 the query layer (see _get_owned_* helpers), nothing here diagnoses or
 estimates on the user's behalf, and "today" is computed the same
-server-local way app/api/v1/endpoints/today.py already does for tasks/habits
-— true per-user-timezone "today" is deferred to when Profile.timezone is
-actually wired through the request path, not introduced piecemeal here.
+way app/api/v1/endpoints/today.py already does for tasks/habits
+— both use the calendar day of Profile.timezone (app/core/timeutils.py).
 """
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.timeutils import local_day_bounds_utc, zone_for_user
 from app.models.health import DietLog, MoodLog, SleepLog, WaterLog, WorkoutLog
 from app.schemas.health import (
     DietLogCreate,
@@ -87,12 +88,32 @@ def delete_diet_log(db: Session, user_id: uuid.UUID, log_id: uuid.UUID) -> None:
 # ---- Water ----
 
 
-def create_water_log(db: Session, user_id: uuid.UUID, payload: WaterLogCreate) -> WaterLog:
+def _water_log_by_request(db: Session, user_id: uuid.UUID, client_request_id: str) -> WaterLog | None:
+    return db.execute(
+        select(WaterLog).where(WaterLog.user_id == user_id, WaterLog.client_request_id == client_request_id)
+    ).scalar_one_or_none()
+
+
+def create_water_log(
+    db: Session, user_id: uuid.UUID, payload: WaterLogCreate, client_request_id: str | None = None
+) -> WaterLog:
+    """`client_request_id` makes a retried request return the original row."""
+    if client_request_id is not None:
+        existing = _water_log_by_request(db, user_id, client_request_id)
+        if existing is not None:
+            return existing
     data = payload.model_dump()
     data["logged_at"] = data.get("logged_at") or _now()
-    log = WaterLog(user_id=user_id, **data)
+    log = WaterLog(user_id=user_id, client_request_id=client_request_id, **data)
     db.add(log)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = _water_log_by_request(db, user_id, client_request_id) if client_request_id else None
+        if existing is None:
+            raise
+        return existing
     db.refresh(log)
     return log
 
@@ -325,8 +346,7 @@ def get_today_summary(db: Session, user_id: uuid.UUID, today: date) -> dict:
     """Everything the Home/Today surfaces need in one call. Every number here
     comes straight from stored logs — if nothing was logged, the honest
     answer is an empty list or a None total, never a fabricated figure."""
-    day_start = datetime.combine(today, datetime.min.time(), tzinfo=timezone.utc)
-    day_end = day_start + timedelta(days=1)
+    day_start, day_end = local_day_bounds_utc(today, zone_for_user(db, user_id))
 
     meals = list_diet_logs(db, user_id, start=day_start, end=day_end)
     water_logs = list_water_logs(db, user_id, start=day_start, end=day_end)

@@ -17,7 +17,6 @@ export function GoalsScreen() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       setGoals(await goalsApi.list("active"));
       setLoadState("loaded");
@@ -54,7 +53,6 @@ export function GoalsScreen() {
       setDescription("");
       setCategory("");
       setTargetDate("");
-      window.dispatchEvent(new Event("wakeupram:goals-changed"));
     } catch {
       setLoadState("error");
     } finally {
@@ -67,7 +65,6 @@ export function GoalsScreen() {
     try {
       await goalsApi.update(goal.id, { status });
       setGoals((current) => current.filter((item) => item.id !== goal.id));
-      window.dispatchEvent(new Event("wakeupram:goals-changed"));
     } finally {
       setUpdatingId(null);
     }
@@ -97,7 +94,7 @@ export function GoalsScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>{t("common.retry")}</button>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>{t("common.retry")}</button>
         </div>
       )}
       {loadState === "loaded" && goals.length === 0 && <p className="empty-state">{t("goals.empty")}</p>}

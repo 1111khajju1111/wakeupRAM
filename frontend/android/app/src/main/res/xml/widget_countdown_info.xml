@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis is 0: WorkManager owns the refresh schedule. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_countdown_description"
+    android:initialLayout="@layout/widget_message"
+    android:minWidth="140dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="120dp"
+    android:minResizeHeight="100dp"
+    android:previewImage="@drawable/widget_preview_countdown"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:configure="com.wakeupram.app.widget.CountdownWidgetConfigureActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#0A0A0A</color>
+    <color name="colorPrimaryDark">#0A0A0A</color>
+    <color name="colorAccent">#0A0A0A</color>
+    <color name="splash_background">#0A0A0A</color>
+    <color name="app_background">#FAFAF9</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_ink">#0A0A0A</color>
+    <color name="widget_muted">#5C5C5C</color>
+    <color name="widget_line">#DCDCDA</color>
+</resources>

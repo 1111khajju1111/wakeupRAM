@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { healthApi } from "../../services/domainApi";
+import { localIsoDate } from "../../services/dates";
 import type { HealthTodaySummary, MoodLog } from "../../types/domain";
 
 type LoadState = "loading" | "loaded" | "error";
@@ -14,10 +15,6 @@ const MOOD_LABEL_KEYS: Record<MoodLog["mood"], string> = {
   good: "health.moodGood",
   great: "health.moodGreat",
 };
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 /**
  * Phase 5 scope: configurable diet/water/sleep/workout/mood logging plus a
@@ -46,7 +43,6 @@ export function HealthScreen() {
   const [isLoggingMood, setIsLoggingMood] = useState(false);
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       const data = await healthApi.today();
       setSummary(data);
@@ -104,7 +100,7 @@ export function HealthScreen() {
     if (!hours || hours <= 0) return;
     setIsLoggingSleep(true);
     try {
-      await healthApi.logSleep({ sleep_date: todayIso(), duration_minutes: Math.round(hours * 60) });
+      await healthApi.logSleep({ sleep_date: localIsoDate(), duration_minutes: Math.round(hours * 60) });
       setSleepHours("");
       await load();
     } finally {
@@ -131,7 +127,7 @@ export function HealthScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>

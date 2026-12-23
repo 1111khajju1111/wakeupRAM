@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_background">#0A0A0A</color>
+    <color name="colorAccent">#F5F5F4</color>
+    <color name="widget_surface">#141414</color>
+    <color name="widget_ink">#F5F5F4</color>
+    <color name="widget_muted">#A6A6A4</color>
+    <color name="widget_line">#333333</color>
+</resources>

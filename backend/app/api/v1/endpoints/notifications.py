@@ -4,13 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
+from app.core.idempotency import create_once, row_id
 from app.database.session import get_db
+from app.models.notification import Notification
 from app.models.user import User
 from app.schemas.notification import (
     NotificationPreferenceRead,
     NotificationPreferenceUpdate,
     NotificationRead,
     NotificationStatusUpdate,
+    ReminderCreate,
 )
 from app.services import notification_service
 
@@ -37,13 +40,32 @@ def update_preferences(
 def refresh_notifications(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> list[NotificationRead]:
-    """Runs the notification engine for the current user right now and
-    returns whatever new notifications it generated. In production a
-    scheduled job (Phase 13 infra) would call the same
-    notification_service.generate_for_user on a cadence; this endpoint lets
-    the frontend trigger the identical logic on demand (e.g. on app open)
-    until that scheduler exists."""
+    """Runs the same engine the background scheduler runs, for this user, now.
+    The app calls it on open so nothing waits for the next tick. Returns only
+    what was newly generated."""
+    notification_service.expire_stale(db, current_user.id)
+    notification_service.resync_countdown_reminders(db, current_user.id)
     return notification_service.generate_for_user(db, current_user.id)
+
+
+@router.post("/reminders", response_model=NotificationRead, status_code=status.HTTP_201_CREATED)
+def create_reminder(
+    payload: ReminderCreate,
+    new_id: uuid.UUID | None = Depends(row_id),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> NotificationRead:
+    try:
+        return create_once(
+            db,
+            Notification,
+            new_id,
+            lambda: notification_service.create_reminder(
+                db, current_user.id, payload.title, payload.remind_at, new_id
+            ),
+        )
+    except notification_service.PastReminderError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[NotificationRead])

@@ -1,0 +1,58 @@
+{
+  "user_id": "e4080192-9a40-4e25-94a6-fa354514b53c",
+  "generated_at": "2026-12-18T03:06:20.184646Z",
+  "local_date": "2026-12-18",
+  "language": "en",
+  "mission": {
+    "title": "Ship it",
+    "completed": false,
+    "completed_tasks": 0,
+    "total_tasks": 1,
+    "progress_percent": 0,
+    "streak_days": 0
+  },
+  "countdowns": [
+    {
+      "id": "3a1b43c6-c76b-410f-812b-2b4335b84908",
+      "title": "Exam",
+      "target_datetime": "2030-01-01T10:00:00Z",
+      "priority": "medium"
+    }
+  ],
+  "habits": {
+    "items": [
+      {
+        "id": "794d7d78-8ca2-4d7b-8de9-399ff4b152a1",
+        "title": "Read",
+        "completed": false,
+        "streak_days": 0
+      },
+      {
+        "id": "83ac028c-56d6-4453-873d-24f8bfaa17a0",
+        "title": "Walk",
+        "completed": true,
+        "streak_days": 1
+      }
+    ],
+    "completed": 1,
+    "total": 2,
+    "percent": 50
+  },
+  "health": {
+    "enabled": [
+      "water",
+      "workout",
+      "sleep"
+    ],
+    "water_ml": 500,
+    "water_goal_ml": 1000,
+    "workout_minutes": null,
+    "workout_goal_minutes": null,
+    "sleep_minutes": null,
+    "sleep_goal_minutes": null,
+    "goals_met": 0,
+    "goals_set": 1
+  },
+  "insight_enabled": false,
+  "insight": null
+}

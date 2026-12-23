@@ -1,10 +1,10 @@
 import uuid
-from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
+from app.core.timeutils import local_today
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.prediction import (
@@ -37,7 +37,7 @@ def predict_habit_adherence(
     db: Session = Depends(get_db),
 ) -> PredictionRead:
     try:
-        return prediction_service.predict_habit_adherence(db, current_user.id, habit_id, date.today())
+        return prediction_service.predict_habit_adherence(db, current_user.id, habit_id, local_today(db, current_user.id))
     except prediction_service.NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 

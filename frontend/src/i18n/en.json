@@ -9,7 +9,8 @@
     "switchToRegister": "New here? Create an account",
     "switchToLogin": "Already have an account? Sign in",
     "invalidCredentials": "That email and password don't match.",
-    "emailInUse": "An account with this email already exists."
+    "emailInUse": "An account with this email already exists.",
+    "verifyFirst": "Confirm your email first. Check your inbox for the link."
   },
   "nav": {
     "home": "Home",
@@ -24,7 +25,12 @@
     "countdowns": "Countdowns",
     "notifications": "Notifications",
     "call": "Call",
-    "goals": "Goals"
+    "goals": "Goals",
+    "memory": "Memory",
+    "settings": "Settings",
+    "chat": "Chat",
+    "primary": "Main navigation",
+    "assistant": "Ram"
   },
   "home": {
     "talkToRam": "Talk to Ram",
@@ -39,7 +45,19 @@
     "habitsToday": "habits due today",
     "activeGoals": "active goals",
     "countdown": "active countdown",
-    "talkDescription": "Think clearly. Speak honestly. Decide your next move."
+    "talkDescription": "Think clearly. Speak honestly. Decide your next move.",
+    "daysUntil": "days until {{title}}",
+    "insight": "Ram's insight",
+    "counted": "counted from your log",
+    "pattern": "a pattern, {{percent}}% sure",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "thanks": "Noted. Ram will choose better.",
+    "listening": "Hey Ram on",
+    "tapOnly": "Tap to talk",
+    "voiceOn": "your voice only",
+    "voiceOff": "voice check off",
+    "voiceNone": "no voice profile"
   },
   "common": {
     "loading": "Loading",
@@ -49,7 +67,14 @@
     "add": "Add",
     "save": "Save",
     "delete": "Delete",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "confirmDelete": "Tap again to delete",
+    "offlineAction": "You're offline. Nothing was saved; try again when you're connected.",
+    "tooFast": "Too many attempts. Wait a minute and try again.",
+    "notSaved": "That didn't go through. Try again.",
+    "cantReachTitle": "Can't reach the server",
+    "cantReach": "You're still signed in. Check your connection; a sleeping server can also take a minute to wake up."
   },
   "today": {
     "addTaskPlaceholder": "Add a task for today",
@@ -71,7 +96,21 @@
   "talk": {
     "sayToStart": "Say something to start.",
     "composerPlaceholder": "Talk to Ram",
-    "send": "Send"
+    "send": "Send",
+    "history": "Past conversations",
+    "new": "New chat",
+    "sendFailed": "Your message didn't go through. It's back in the box below.",
+    "aiNote": "Ram's replies are written by AI and can be wrong.",
+    "report": "Report",
+    "reportWhy": "What's wrong with this reply?",
+    "reported": "Reported. Thank you.",
+    "reasons": {
+      "harmful": "Harmful",
+      "inaccurate": "Wrong",
+      "offensive": "Offensive",
+      "privacy": "Privacy",
+      "other": "Other"
+    }
   },
   "health": {
     "waterLabel": "Water",
@@ -178,7 +217,8 @@
     "overdue": "Overdue",
     "remainingDays": "{{days}}d {{hours}}h left",
     "remainingHours": "{{hours}}h {{minutes}}m left",
-    "remainingMinutes": "{{minutes}}m left"
+    "remainingMinutes": "{{minutes}}m left",
+    "editTitle": "Edit countdown"
   },
   "notifications": {
     "refresh": "Check for new notifications",
@@ -198,7 +238,10 @@
     "quietHoursStartLabel": "Quiet hours start",
     "quietHoursEndLabel": "Quiet hours end",
     "quietHoursOff": "Off",
-    "typesLabel": "Notification types"
+    "typesLabel": "Notification types",
+    "turnOn": "Turn on reminders",
+    "blocked": "Reminders are blocked in Android Settings. Allow notifications there to get them.",
+    "expired": "not shown in time"
   },
   "call": {
     "title": "Talk to Ram",
@@ -229,9 +272,19 @@
       "permission_denied": "Ram can't hear you — microphone access was denied. You can grant it in your browser/app settings, or keep typing below.",
       "network": "Voice recognition lost its network connection. You can keep typing below, or try voice again once you're back online.",
       "audio_capture": "No microphone could be found. You can keep typing below.",
-      "unknown": "Voice recognition ran into a problem. You can keep typing below, or try voice again."
+      "unknown": "Voice recognition ran into a problem. You can keep typing below, or try voice again.",
+      "interrupted": "The call was paused. Tap to continue.",
+      "unavailable": "This phone has no speech recognition service. Type below, or install the Google app."
     },
-    "tryVoiceAgain": "Try voice again"
+    "tryVoiceAgain": "Try voice again",
+    "recordingNote": "Records your microphone, not Ram's voice. On some phones the recording is silent while Ram is listening. You'll be told if nothing was captured.",
+    "recordingFailed": "Nothing was recorded.",
+    "microphoneTitle": "Microphone",
+    "microphoneWhy": "Ram needs your microphone to hear you. It's used only during a call you start. Android will ask next.",
+    "microphoneBlocked": "The microphone isn't available. If you turned it off, allow it in Settings under Permissions. You can also type.",
+    "allowMicrophone": "Continue",
+    "openSettings": "Open Settings",
+    "typeInstead": "Type instead"
   },
   "insights": {
     "smokingRiskLabel": "Smoking risk",
@@ -265,5 +318,323 @@
     "active": "ACTIVE",
     "complete": "Complete",
     "abandon": "Abandon"
+  },
+  "account": {
+    "forgotTitle": "Forgot your password?",
+    "forgotIntro": "Enter your email and we'll send a link to choose a new one.",
+    "sendLink": "Send link",
+    "linkSent": "If that address has an account, a link is on its way. Check spam too.",
+    "linkInvalid": "This link has expired or was already used. Ask for a new one.",
+    "emailNotSetUp": "This server can't send email yet.",
+    "checkInput": "Check the email address, and use at least 8 characters for the password.",
+    "backToLogin": "Back to sign in",
+    "resetTitle": "Choose a new password",
+    "newPassword": "New password",
+    "passwordHint": "At least 8 characters",
+    "setPassword": "Save password",
+    "passwordChanged": "Password changed. You were signed out everywhere; sign in with the new one.",
+    "verifyTitle": "Confirm your email",
+    "verifyIntro": "We'll send a link to your address.",
+    "verifyAction": "Confirm email",
+    "verified": "Email confirmed.",
+    "openApp": "Open Wake Up Ram",
+    "deleteTitle": "Delete your account",
+    "deleteConfirmTitle": "Delete this account for good?",
+    "deleteInApp": "In the app: Settings, then Delete your account.",
+    "deleteByEmail": "Without the app: enter your account's email below and confirm from the link we send.",
+    "deleteWhat": "This erases your profile, conversations, memories, goals, tasks, habits, health, smoking and money records, countdowns and reminders. It is immediate and cannot be undone.",
+    "deleteKept": "Kept: security log entries, with your identity and IP address removed. Call recordings exist only on your phone; deleting in the app or uninstalling removes them.",
+    "deleteForever": "Delete forever",
+    "deleted": "Your account and data have been deleted.",
+    "agree": "By creating an account you accept the",
+    "privacy": "Privacy Policy",
+    "terms": "Terms"
+  },
+  "memory": {
+    "intro": "What Ram keeps about you and uses in conversation. Remove anything you like.",
+    "addLabel": "Tell Ram something to remember",
+    "kind": "Kind",
+    "knownTitle": "You told Ram",
+    "knownEmpty": "Nothing yet. Add something above.",
+    "inferredTitle": "Ram picked up",
+    "inferredNote": "From your chats and logs. These are guesses, and Ram treats them that way.",
+    "inferredEmpty": "Nothing yet.",
+    "confidence": "{{percent}}% sure",
+    "forget": "Forget",
+    "category": {
+      "fact": "Fact",
+      "preference": "Preference",
+      "goal_context": "About a goal",
+      "habit_context": "About a habit",
+      "lesson": "Lesson",
+      "behavior_pattern": "Pattern",
+      "context": "Context"
+    },
+    "source": {
+      "conversation_extracted": "from a chat",
+      "ai_inferred": "from your logs"
+    },
+    "correct": "Correct"
+  },
+  "settings": {
+    "you": "You",
+    "name": "Name",
+    "language": "Language",
+    "theme": "Theme",
+    "themes": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "useLight": "Use light theme",
+    "useDark": "Use dark theme",
+    "saved": "Saved",
+    "verified": "email confirmed",
+    "notVerified": "email not confirmed",
+    "verifyNow": "Confirm it",
+    "openMemory": "See what Ram remembers",
+    "security": "Sign-in",
+    "currentPassword": "Current password",
+    "changePassword": "Change password",
+    "passwordChanged": "Password changed. Other devices were signed out.",
+    "wrongPassword": "That password isn't right.",
+    "signOut": "Sign out",
+    "signOutEverywhere": "Sign out on all devices"
+  },
+  "widgets": {
+    "title": "Daily goals and home-screen widgets",
+    "intro": "Widgets can be read by anyone who picks up your phone. Choose what they show.",
+    "show_water": "Show water",
+    "show_workout": "Show workout",
+    "show_sleep": "Show sleep",
+    "show_insight": "Show Ram's daily insight",
+    "show_sensitive_insight": "Let the insight mention smoking and patterns from chats",
+    "water_goal_ml": "Water goal (ml a day)",
+    "workout_goal_minutes": "Workout goal (minutes a day)",
+    "sleep_goal_minutes": "Sleep goal (minutes a night)",
+    "noGoal": "No goal",
+    "add": "Add a widget",
+    "addManually": "Long-press your home screen, tap Widgets, and find Wake Up Ram.",
+    "kind": {
+      "mission": "Daily Mission",
+      "countdown": "Countdown",
+      "habits": "Habit Tracker",
+      "health": "Health & Discipline",
+      "insight": "Ram's Insight"
+    }
+  },
+  "recordings": {
+    "title": "Call recordings",
+    "note": "Saved only on this phone. Uninstalling the app deletes them.",
+    "empty": "No recordings."
+  },
+  "welcome": {
+    "title": "Build the man. One day at a time.",
+    "intro": "Ram is a companion for discipline, not a replacement for you or the people around you.",
+    "permissionsTitle": "What the app may ask for",
+    "permissionsNote": "Nothing is asked now. Each request comes when you first use that feature, and the rest of the app works if you say no.",
+    "microphone": {
+      "title": "Microphone",
+      "text": "For voice calls with Ram. You can type instead."
+    },
+    "notifications": {
+      "title": "Notifications",
+      "text": "For countdown, habit and pattern reminders, within your quiet hours and daily limit."
+    },
+    "recording": {
+      "title": "Call recording",
+      "text": "Off unless you switch it on for a call. Saved only on your device."
+    },
+    "widgets": {
+      "title": "Home-screen widgets",
+      "text": "Optional. You add them, and choose what they show in Settings."
+    },
+    "start": "Start"
+  },
+  "assistant": {
+    "settingsTitle": "Voice & Hey Ram",
+    "settingsIntro": "Hands-free listening, your voice profile, Ram's voice and what he keeps.",
+    "openSettings": "Voice settings",
+    "back": "Back to Ram",
+    "androidOnly": "Hey Ram, the voice check and phone actions work in the Android app.",
+    "talk": "Talk to Ram",
+    "stop": "Stop",
+    "examples": "Try: “Open Instagram.” “Mummy ki good morning message pampinchu.” “What's my mission today?”",
+    "phase": {
+      "idle": "Tap to talk",
+      "offline": "Offline: phone commands still work",
+      "wake": "Hey Ram heard",
+      "authenticating": "Checking who it is",
+      "listening": "Listening",
+      "processing": "Thinking",
+      "executing": "Working on it",
+      "speaking": "Speaking",
+      "confirming": "Waiting for your answer",
+      "error": "Something went wrong"
+    },
+    "speaker": {
+      "verified": "VOICE MATCHED",
+      "unknown": "VOICE NOT RECOGNISED",
+      "too_short": "TOO SHORT TO RECOGNISE",
+      "not_enrolled": "NO VOICE PROFILE",
+      "off": "VOICE CHECK OFF",
+      "not_checked": "",
+      "replayed": "SOUNDED LIKE A RECORDING"
+    },
+    "problem": {
+      "permission_denied": "Ram can't hear you: the microphone permission is off. Type, or allow it in Settings.",
+      "microphone_busy": "Another app or a call is using the microphone. Try again in a moment.",
+      "unavailable": "Voice isn't available right now. You can type.",
+      "not_recognised": "Your phone couldn't turn that into words. Turn on online recognition in voice settings, or type.",
+      "network": "Speech recognition needs a connection right now. You can type."
+    },
+    "microphoneWhy": "Ram listens only after you tap, or after “Hey Ram” if you turn that on. Android will ask for the microphone next.",
+    "continue": "Continue",
+    "typeInstead": "Type instead",
+    "typeHere": "Type a command",
+    "yes": "Yes",
+    "repeat": "Say again",
+    "voiceOn": "Voice on",
+    "voiceOff": "Voice off",
+    "longTalk": "Long conversation",
+    "intent": {
+      "APP_LAUNCH": "Open app",
+      "MUSIC_PLAY": "Play music",
+      "MUSIC_PAUSE": "Pause music",
+      "MUSIC_RESUME": "Resume music",
+      "MUSIC_NEXT": "Next song",
+      "MUSIC_PREVIOUS": "Previous song",
+      "MUSIC_STATUS": "Music status",
+      "VOLUME_SET": "Volume",
+      "MESSAGE_CREATE": "WhatsApp message",
+      "MESSAGE_SEND": "WhatsApp message",
+      "CONTACT_LOOKUP": "Find contact",
+      "CALL_INITIATE": "Call",
+      "TIME_QUERY": "Time",
+      "DATE_QUERY": "Date",
+      "DAY_QUERY": "Day",
+      "WEATHER_QUERY": "Weather",
+      "ALARM_CREATE": "Alarm",
+      "TIMER_CREATE": "Timer",
+      "COUNTDOWN_LOOKUP": "Countdown",
+      "TASK_LOOKUP": "Tasks",
+      "TASK_CREATE": "New task",
+      "TASK_COMPLETE": "Complete task",
+      "HABIT_LOOKUP": "Habits",
+      "HABIT_COMPLETE": "Complete habit",
+      "HEALTH_LOOKUP": "Health",
+      "FINANCE_LOOKUP": "Money",
+      "EXPENSE_CREATE": "New expense",
+      "NAVIGATION": "Directions",
+      "CAMERA_OPEN": "Camera",
+      "SETTINGS_OPEN": "Settings page",
+      "GENERAL_CONVERSATION": "Conversation",
+      "UNKNOWN": "Not understood",
+      "REMINDER_CREATE": "Reminder"
+    },
+    "outcome": {
+      "done": "done",
+      "opened": "handed to the app",
+      "failed": "didn't work",
+      "cancelled": "cancelled",
+      "refused": "refused"
+    },
+    "historySpeaker": {
+      "verified": "your voice",
+      "unknown": "unknown voice",
+      "not_enrolled": "no voice profile",
+      "device_unlock": "unlocked with the phone",
+      "not_checked": "typed or not checked",
+      "replayed": "sounded like a recording"
+    },
+    "noModels": "This build has no speech models. Run “npm run voice:models” and build the app again.",
+    "handsFreeTitle": "Hey Ram",
+    "handsFreeWhat": "Keeps the microphone on and listens for “Hey Ram” on this phone. Nothing is recorded or sent until it hears it. A notification shows while it's on, with a Stop button. It uses extra battery. After a restart, tap the notification to turn it back on.",
+    "handsFree": "Listen for “Hey Ram”",
+    "handsFreeFailed": "Android didn't let listening start. Open the app and try again.",
+    "notListening": "Listening has stopped. Turn it off and on again.",
+    "overlayWhy": "Let Ram open by himself when you say “Hey Ram” in another app: allow “Display over other apps”. Without it you tap a notification.",
+    "batteryWhy": "Stop Android from closing Ram to save battery: choose Wake Up Ram and “Don't optimise”.",
+    "open": "Open",
+    "sensitivityLabel": "How easily “Hey Ram” is heard",
+    "sensitivity": {
+      "low": "Strict",
+      "normal": "Normal",
+      "high": "Easy"
+    },
+    "voiceTitle": "Your voice",
+    "voiceWhat": "Ram can learn your voice so others can't reach your messages, tasks or memories. Money, health and phone numbers also need your phone's unlock, once in five minutes. The profile stays on this phone, encrypted. It's one check, not proof: a similar voice, an imitation or a recording Ram never heard before can fool it. Your phone's unlock always works instead.",
+    "enrol": "Set up my voice",
+    "enrolAgain": "Set up again",
+    "deleteVoice": "Delete my voice profile",
+    "verifyVoice": "Check my voice before private commands",
+    "challenge": "Before messages and calls, ask me to say random digits",
+    "strictnessLabel": "How close the match must be",
+    "strictness": {
+      "relaxed": "Relaxed",
+      "normal": "Normal",
+      "strict": "Strict"
+    },
+    "failures": "Voices refused in the last 10 minutes: {{count}}",
+    "peopleTitle": "People",
+    "directCalls": "Call directly after I say yes. Otherwise the dialler opens.",
+    "aliasesWhat": "When you choose who “Mummy” is, or which app “songs” means, Ram remembers it here.",
+    "hearingTitle": "Understanding you",
+    "online": "Online speech recognition",
+    "onlineWhat": "Better with Telugu and mixed speech. After you speak, that recording goes through your server to Groq and is then discarded. Off: your phone's own recogniser is used.",
+    "speechLanguage": "I speak",
+    "speakingTitle": "Ram's voice",
+    "speakingWhat": "An original computer voice. It's not yours and not any actor's.",
+    "replyLanguage": "Ram answers in",
+    "sameAsMe": "Same as me",
+    "speed": "Speed",
+    "volume": "Volume",
+    "musicApp": "Music app",
+    "city": "City for weather",
+    "askMe": "Ask me",
+    "historyTitle": "History",
+    "historyWhat": "What Ram did and whether it worked, kept for {{days}} days. Never your words, the person or the message.",
+    "historyOn": "Keep a history",
+    "clearHistory": "Clear history",
+    "nicknames": {
+      "contact": "People",
+      "app": "Apps"
+    },
+    "backupNicknames": "Keep a copy of these names in my account, for a new phone. Never the numbers.",
+    "playlist": "Favourite playlist",
+    "speedTitle": "Speed on this phone",
+    "speedNone": "Give Ram a few commands, then look here.",
+    "speedValue": "{{median}} ms · slowest {{slowest}} ms · {{count}}×",
+    "step": {
+      "voiceCheck": "Checking your voice",
+      "words": "Turning speech into words",
+      "thinking": "Deciding what to do",
+      "voice": "Starting to speak"
+    }
+  },
+  "enrol": {
+    "consent": "You'll read six short lines. Ram turns them into a voice profile that stays on this phone, encrypted. The recordings are never saved. You can delete the profile at any time.",
+    "agree": "Agree and start",
+    "progress": "Line {{number}} of {{total}}. Use your normal voice, somewhere quiet.",
+    "p1": "Hey Ram, this is my voice.",
+    "p2": "Hey Ram, what is my mission today?",
+    "p3": "Hey Ram, YouTube Music open cheyyi.",
+    "p4": "I will finish my work before the evening.",
+    "p5": "Ee roju naa panulu anni time ki poorthi chestanu.",
+    "p6": "Send a good morning message and then play my music.",
+    "record": "Record this line",
+    "recording": "Read it now…",
+    "saving": "Making your voice profile",
+    "done": "Your voice is set up. Private commands now need it, or your phone's unlock.",
+    "wakeMissed": "“Hey Ram” was recognised {{heard}} of {{total}} times. If it misses you, tap to talk works every time.",
+    "finish": "Done",
+    "failed": "Voice setup didn't finish. Nothing was saved.",
+    "problem": {
+      "permission_denied": "Voice setup needs the microphone.",
+      "too_short": "That was too short. Read the whole line.",
+      "too_loud": "Too loud. Hold the phone a little further away.",
+      "noisy": "Too much noise. Move somewhere quieter.",
+      "different_voice": "That sounded like someone else. The same person must read every line."
+    }
   }
 }

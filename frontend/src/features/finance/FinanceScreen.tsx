@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { financeApi } from "../../services/domainApi";
+import { localIsoDate } from "../../services/dates";
 import type { AffordabilityResult, FinanceSummary } from "../../types/domain";
 
 type LoadState = "loading" | "loaded" | "error";
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 /**
  * Phase 6 scope: income/expense logging, budgets (upserted by category),
@@ -39,7 +36,6 @@ export function FinanceScreen() {
   const [isCheckingAfford, setIsCheckingAfford] = useState(false);
 
   const load = useCallback(async () => {
-    setLoadState("loading");
     try {
       const data = await financeApi.summary();
       setSummary(data);
@@ -63,7 +59,7 @@ export function FinanceScreen() {
         source: incomeSource.trim(),
         amount,
         frequency: incomeFrequency,
-        received_at: todayIso(),
+        received_at: localIsoDate(),
       });
       setIncomeSource("");
       setIncomeAmount("");
@@ -83,7 +79,7 @@ export function FinanceScreen() {
         category: expenseCategory.trim(),
         description: expenseDescription.trim(),
         amount,
-        spent_at: todayIso(),
+        spent_at: localIsoDate(),
       });
       setExpenseCategory("");
       setExpenseDescription("");
@@ -116,7 +112,7 @@ export function FinanceScreen() {
       {loadState === "error" && (
         <div className="empty-state empty-state--error">
           <p>{t("common.somethingWentWrong")}</p>
-          <button type="button" onClick={() => void load()}>
+          <button type="button" onClick={() => { setLoadState("loading"); void load(); }}>
             {t("common.retry")}
           </button>
         </div>

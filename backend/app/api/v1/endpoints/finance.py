@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
+from app.core.timeutils import local_today
+from app.core.idempotency import create_once, row_id
 from app.database.session import get_db
+from app.models.finance import Expense
 from app.models.user import User
 from app.schemas.finance import (
     AffordabilityRequest,
@@ -30,7 +33,7 @@ router = APIRouter(prefix="/finance", tags=["finance"])
 
 @router.get("/summary", response_model=FinanceSummary)
 def get_summary(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> FinanceSummary:
-    return finance_service.get_summary(db, current_user.id, date.today())
+    return finance_service.get_summary(db, current_user.id, local_today(db, current_user.id))
 
 
 @router.post("/affordability", response_model=AffordabilityResult)
@@ -39,7 +42,7 @@ def check_affordability(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> AffordabilityResult:
-    return finance_service.check_affordability(db, current_user.id, date.today(), payload)
+    return finance_service.check_affordability(db, current_user.id, local_today(db, current_user.id), payload)
 
 
 # ---- Income ----
@@ -90,9 +93,14 @@ def delete_income(
 
 @router.post("/expenses", response_model=ExpenseRead, status_code=status.HTTP_201_CREATED)
 def create_expense(
-    payload: ExpenseCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    payload: ExpenseCreate,
+    new_id: uuid.UUID | None = Depends(row_id),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> ExpenseRead:
-    return finance_service.create_expense(db, current_user.id, payload)
+    return create_once(
+        db, Expense, new_id, lambda: finance_service.create_expense(db, current_user.id, payload, new_id)
+    )
 
 
 @router.get("/expenses", response_model=list[ExpenseRead])

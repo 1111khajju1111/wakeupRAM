@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_channel_listening">Hands-free listening</string>
+    <string name="voice_channel_wake">Hey Ram heard</string>
+    <string name="voice_listening_title">Listening for “Hey Ram”</string>
+    <string name="voice_listening_text">The microphone is on. Tap Stop to turn it off.</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_wake_title">Ram heard you</string>
+    <string name="voice_wake_text">Tap to continue.</string>
+    <string name="voice_wake_locked">Unlock your phone to continue.</string>
+    <string name="voice_resume_title">“Hey Ram” is paused</string>
+    <string name="voice_resume_text">Tap to turn listening back on.</string>
+    <string name="voice_unlock_title">Confirm it’s you</string>
+</resources>

@@ -12,6 +12,8 @@ import type {
   Habit,
   HealthTodaySummary,
   Income,
+  Memory,
+  MemoryCategory,
   Message,
   MessageExchange,
   MoodLog,
@@ -20,15 +22,23 @@ import type {
   NotificationPreferences,
   Prediction,
   PredictionFeedback,
+  ReportReason,
   SleepLog,
   SmokingEvent,
   SmokingSummary,
   Task,
   TodayView,
   VoiceCall,
+  Insight,
+  Nickname,
+  VoiceCommand,
+  VoiceSettings,
   WaterLog,
+  Weather,
+  WidgetPreferences,
   WorkoutLog,
 } from "../types/domain";
+import type { Profile, User } from "../types";
 
 export const goalsApi = {
   list: (status?: Goal["status"]) =>
@@ -55,9 +65,10 @@ export const tasksApi = {
     due_date?: string;
     priority?: Task["priority"];
     is_daily_mission?: boolean;
-  }) => apiClient.post<Task>("/api/v1/tasks", data),
+  }, once?: string) => apiClient.post<Task>("/api/v1/tasks", data, savedOnce(once)),
   update: (id: string, data: Partial<Task>) =>
   apiClient.patch<Task>(`/api/v1/tasks/${id}`, data),
+  remove: (id: string) => apiClient.delete<void>(`/api/v1/tasks/${id}`),
   logAction: (id: string, action: "completed" | "skipped" | "rescheduled", notes?: string) =>
     apiClient.post<Task>(`/api/v1/tasks/${id}/logs`, { action, notes }),
 };
@@ -66,8 +77,17 @@ export const habitsApi = {
   list: (activeOnly = false) => apiClient.get<Habit[]>(`/api/v1/habits?active_only=${activeOnly}`),
   create: (data: { title: string; frequency?: Habit["frequency"]; repeat_days?: number[] }) =>
     apiClient.post<Habit>("/api/v1/habits", data),
+  remove: (id: string) => apiClient.delete<void>(`/api/v1/habits/${id}`),
   logCompletion: (id: string, notes?: string) =>
     apiClient.post(`/api/v1/habits/${id}/logs`, { notes }),
+};
+
+/** The server saves a request with the same key once, however often it arrives. */
+const savedOnce = (key?: string) => (key ? { headers: { "Idempotency-Key": key } } : {});
+
+export const insightsApi = {
+  today: () => apiClient.get<Insight | null>("/api/v1/insights/today"),
+  feedback: (key: string, helpful: boolean) => apiClient.post<void>("/api/v1/insights/feedback", { key, helpful }),
 };
 
 export const todayApi = {
@@ -132,7 +152,7 @@ export const financeApi = {
     frequency?: Expense["frequency"];
     spent_at: string;
     notes?: string;
-  }) => apiClient.post<Expense>("/api/v1/finance/expenses", data),
+  }, once?: string) => apiClient.post<Expense>("/api/v1/finance/expenses", data, savedOnce(once)),
   listExpenses: () => apiClient.get<Expense[]>("/api/v1/finance/expenses"),
 
   // Upsert keyed on category — calling this again for a category already
@@ -156,12 +176,52 @@ export const financeApi = {
 
 export const conversationsApi = {
   list: () => apiClient.get<Conversation[]>("/api/v1/conversations"),
-  create: (mode?: Conversation["mode"]) =>
-    apiClient.post<Conversation>("/api/v1/conversations", mode ? { mode } : {}),
+  create: (mode?: Conversation["mode"], language?: "en" | "te" | "mixed") =>
+    apiClient.post<Conversation>("/api/v1/conversations", { ...(mode && { mode }), ...(language && { language }) }),
   listMessages: (conversationId: string) =>
     apiClient.get<Message[]>(`/api/v1/conversations/${conversationId}/messages`),
   sendMessage: (conversationId: string, content: string) =>
     apiClient.post<MessageExchange>(`/api/v1/conversations/${conversationId}/messages`, { content }),
+  remove: (id: string) => apiClient.delete<void>(`/api/v1/conversations/${id}`),
+  reportMessage: (messageId: string, reason: ReportReason, details?: string) =>
+    apiClient.post<void>(`/api/v1/conversations/messages/${messageId}/report`, { reason, details }),
+};
+
+export const memoriesApi = {
+  list: () => apiClient.get<Memory[]>("/api/v1/memories"),
+  create: (content: string, category: MemoryCategory) =>
+    apiClient.post<Memory>("/api/v1/memories", { content, category }),
+  correct: (id: string, content: string) => apiClient.patch<Memory>(`/api/v1/memories/${id}`, { content }),
+  remove: (id: string) => apiClient.delete<void>(`/api/v1/memories/${id}`),
+};
+
+export const widgetsApi = {
+  getPreferences: () => apiClient.get<WidgetPreferences>("/api/v1/widgets/preferences"),
+  updatePreferences: (data: Partial<WidgetPreferences>) =>
+    apiClient.patch<WidgetPreferences>("/api/v1/widgets/preferences", data),
+};
+
+/** Account endpoints that work signed out. */
+export const accountApi = {
+  requestVerification: (email: string) => post202("/api/v1/auth/verify-email/request", { email }),
+  confirmVerification: (token: string) => post202("/api/v1/auth/verify-email/confirm", { token }),
+  forgotPassword: (email: string) => post202("/api/v1/auth/forgot-password", { email }),
+  resetPassword: (token: string, new_password: string) =>
+    post202("/api/v1/auth/reset-password", { token, new_password }),
+  requestDeletion: (email: string) => post202("/api/v1/auth/account-deletion/request", { email }),
+  confirmDeletion: (token: string) => post202("/api/v1/auth/account-deletion/confirm", { token }),
+};
+
+function post202(path: string, body: unknown): Promise<{ detail: string }> {
+  return apiClient.post<{ detail: string }>(path, body, { auth: false });
+}
+
+export const userApi = {
+  updateProfile: (data: Partial<Profile>) => apiClient.patch<User>("/api/v1/users/me/profile", data),
+  changePassword: (current_password: string, new_password: string) =>
+    apiClient.post<void>("/api/v1/auth/change-password", { current_password, new_password }),
+  logoutEverywhere: () => apiClient.post<void>("/api/v1/auth/logout-all"),
+  deleteAccount: (password: string) => apiClient.post<void>("/api/v1/users/me/delete", { password }),
 };
 
 export const smokingApi = {
@@ -218,7 +278,7 @@ export const countdownsApi = {
     data: Partial<
       Pick<
         Countdown,
-        "title" | "target_datetime" | "category" | "notes" | "priority" | "repeat_rule" | "is_active"
+        "title" | "target_datetime" | "category" | "notes" | "priority" | "repeat_rule" | "is_active" | "notification_offsets_minutes"
       >
     >,
   ) => apiClient.patch<Countdown>(`/api/v1/countdowns/${id}`, data),
@@ -229,6 +289,8 @@ export const notificationsApi = {
   list: (status?: NotificationItem["status"]) =>
     apiClient.get<NotificationItem[]>(`/api/v1/notifications${status ? `?status=${status}` : ""}`),
   refresh: () => apiClient.post<NotificationItem[]>("/api/v1/notifications/refresh", {}),
+  remind: (title: string, at: Date, once: string) =>
+    apiClient.post<NotificationItem>("/api/v1/notifications/reminders", { title, remind_at: at.toISOString() }, savedOnce(once)),
   updateStatus: (id: string, status: "delivered" | "dismissed" | "actioned") =>
     apiClient.patch<NotificationItem>(`/api/v1/notifications/${id}`, { status }),
   getPreferences: () => apiClient.get<NotificationPreferences>("/api/v1/notifications/preferences"),
@@ -237,12 +299,20 @@ export const notificationsApi = {
 };
 
 export const voiceApi = {
-  tts: (text: string, language: "en" | "te" | "mixed") =>
-    apiClient.blob("/api/v1/voice/tts", {
-      method: "POST",
-      body: JSON.stringify({ text, language }),
-      headers: { "Content-Type": "application/json" },
-    }),
+  tts: (text: string, language: "en" | "te" | "mixed", speed = 1) =>
+    apiClient.postForBlob("/api/v1/voice/tts", { text, language, speed }),
+  transcribe: (wav: Blob, language: "en" | "te" | "mixed") =>
+    apiClient.post<{ text: string; confidence: number; unclear: boolean }>(`/api/v1/voice/transcribe?language=${language}`, wav),
+  interpret: (text: string) => apiClient.post<unknown>("/api/v1/voice/interpret", { text }),
+  weather: (place?: string) =>
+    apiClient.get<Weather>(`/api/v1/voice/weather${place ? `?place=${encodeURIComponent(place)}` : ""}`),
+  getSettings: () => apiClient.get<VoiceSettings>("/api/v1/voice/settings"),
+  updateSettings: (data: Partial<VoiceSettings>) => apiClient.patch<VoiceSettings>("/api/v1/voice/settings", data),
+  record: (entry: Omit<VoiceCommand, "id" | "created_at">) => apiClient.post<VoiceCommand | null>("/api/v1/voice/commands", entry),
+  getNicknames: () => apiClient.get<Nickname[]>("/api/v1/voice/nicknames"),
+  saveNicknames: (nicknames: Nickname[]) => apiClient.patch<Nickname[]>("/api/v1/voice/nicknames", { nicknames }),
+  history: () => apiClient.get<VoiceCommand[]>("/api/v1/voice/commands?limit=50"),
+  clearHistory: () => apiClient.delete<void>("/api/v1/voice/commands"),
 };
 
 export const callsApi = {
